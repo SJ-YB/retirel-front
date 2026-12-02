@@ -26,6 +26,8 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountApiType, AccountType> = {
   housing_subscription: '주택청약',
   irp: '퇴직연금(IRP)',
   savings: '예적금',
+  pension_savings: '연금저축',
+  isa: 'ISA',
 }
 
 const DEFAULT_ACCOUNT_TYPE: AccountApiType = 'brokerage'

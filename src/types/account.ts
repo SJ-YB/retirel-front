@@ -10,6 +10,8 @@ export type AccountType =
   | '주택청약'
   | '퇴직연금(IRP)'
   | '예적금'
+  | '연금저축'
+  | 'ISA'
 
 export type AccountOwner = '남편' | '아내' | '공동'
 
@@ -46,12 +48,15 @@ export interface CreateAccountRequest {
 export type Bank = 'hantu' | 'woori'
 
 // 백엔드의 계좌 유형 코드. brokerage: 증권, housing_subscription: 주택청약,
-// irp: 개인형 퇴직연금, savings: 예적금.
+// irp: 개인형 퇴직연금, savings: 예적금, pension_savings: 연금저축,
+// isa: 개인종합자산관리계좌.
 export type AccountApiType =
   | 'brokerage'
   | 'housing_subscription'
   | 'irp'
   | 'savings'
+  | 'pension_savings'
+  | 'isa'
 
 export interface CreateAccountApiRequest {
   number: string
