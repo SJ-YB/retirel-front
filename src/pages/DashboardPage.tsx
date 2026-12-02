@@ -24,6 +24,7 @@ import PrincipalSection from './dashboard/PrincipalSection'
 import DividendSection from './dashboard/DividendSection'
 import AllocationCard from './dashboard/AllocationCard'
 import RebalanceSection from './dashboard/RebalanceSection'
+import BridgeSection from './dashboard/BridgeSection'
 import {
   dividendsOfYear,
   monthlyChange,
@@ -548,6 +549,9 @@ function DashboardPage() {
             }
           />
         </div>
+
+        {/* BRIDGE · 55세 전 가용 자금 */}
+        <BridgeSection isMobile={isMobile} />
 
         {/* CHART + DONUT */}
         <div

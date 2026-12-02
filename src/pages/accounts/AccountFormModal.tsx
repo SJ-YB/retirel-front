@@ -11,6 +11,8 @@ import {
 } from '../../utils/account'
 import AccountCredentialSection from './AccountCredentialSection'
 import AccountDepositSection from './AccountDepositSection'
+import IsaProfileSection from './IsaProfileSection'
+import PensionProfileSection from './PensionProfileSection'
 import AccountStockEntrySection from './AccountStockEntrySection'
 import AccountSyncSection from './AccountSyncSection'
 
@@ -179,6 +181,22 @@ function AccountFormModal({
             <AccountDepositSection {...apiIdentity(account)} />
           </>
         ))}
+      {/* 세제 혜택 계좌는 55세 전 인출 세금 계산에 쓸 과세 정보를 받는다.
+          저장된 유형 기준이라, 유형을 바꿨다면 저장 후 다시 열어야 보인다. */}
+      {isEdit &&
+        account &&
+        (account.type === '연금저축' || account.type === '퇴직연금(IRP)') && (
+          <>
+            <Divider />
+            <PensionProfileSection {...apiIdentity(account)} />
+          </>
+        )}
+      {isEdit && account && account.type === 'ISA' && (
+        <>
+          <Divider />
+          <IsaProfileSection {...apiIdentity(account)} />
+        </>
+      )}
     </Modal>
   )
 }

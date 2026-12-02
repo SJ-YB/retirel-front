@@ -24,6 +24,21 @@ vi.mock('./AccountDepositSection', () => ({
   ),
 }))
 
+vi.mock('./PensionProfileSection', () => ({
+  default: ({ bank, number }: { bank: string; number: string }) => (
+    <div>
+      pension-profile-section:{bank}:{number}
+    </div>
+  ),
+}))
+vi.mock('./IsaProfileSection', () => ({
+  default: ({ bank, number }: { bank: string; number: string }) => (
+    <div>
+      isa-profile-section:{bank}:{number}
+    </div>
+  ),
+}))
+
 afterEach(() => {
   vi.clearAllMocks()
 })
@@ -217,5 +232,51 @@ describe('AccountFormModal', () => {
     expect(screen.queryByText('credential-section')).not.toBeInTheDocument()
     expect(screen.queryByText('sync-section')).not.toBeInTheDocument()
     expect(screen.queryByText('stock-entry-section')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['pension_savings', 'pension-profile-section:hantu:111'],
+    ['irp', 'pension-profile-section:hantu:111'],
+    ['isa', 'isa-profile-section:hantu:111'],
+  ] as const)('%s 계좌는 과세 정보 섹션을 보여준다', (type, expected) => {
+    const account = fromApiAccount({
+      number: '111',
+      owner: '남편',
+      bank: 'hantu',
+      nickname: '세제',
+      type,
+    })
+    render(
+      <AccountFormModal
+        open
+        account={account}
+        onClose={() => {}}
+        onSubmit={vi.fn()}
+        loading={false}
+      />,
+    )
+
+    expect(screen.getByText(expected)).toBeInTheDocument()
+  })
+
+  it('증권 계좌에는 과세 정보 섹션이 없다', () => {
+    const account = fromApiAccount({
+      number: '111',
+      owner: '남편',
+      bank: 'hantu',
+      nickname: '메인',
+      type: 'brokerage',
+    })
+    render(
+      <AccountFormModal
+        open
+        account={account}
+        onClose={() => {}}
+        onSubmit={vi.fn()}
+        loading={false}
+      />,
+    )
+
+    expect(screen.queryByText(/profile-section/)).not.toBeInTheDocument()
   })
 })
