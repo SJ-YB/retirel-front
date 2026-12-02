@@ -22,7 +22,9 @@ export const SLICE_LABELS: Record<WithdrawalSliceKind, string> = {
 
 export const WARNING_LABELS: Record<BridgeWarning, string> = {
   no_valuation: '평가액이 없습니다',
-  profile_missing: '과세 정보 미입력 — 가장 보수적으로 계산했습니다',
+  profile_missing: '납입 내역 미입력 — 가장 보수적으로 계산했습니다',
+  deductions_missing:
+    '소유자 공제 내역 미입력 — 전액 공제받은 것으로 계산했습니다',
   isa_opened_on_missing: '가입일 미입력 — 3년 전 해지로 계산했습니다',
   termination_required: '일부 인출 불가 · 해지해야 꺼낼 수 있습니다',
 }

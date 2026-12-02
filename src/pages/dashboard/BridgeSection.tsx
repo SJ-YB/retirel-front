@@ -4,7 +4,11 @@ import dayjs from 'dayjs'
 
 import { apiClient } from '../../api'
 import { useUiStore } from '../../stores'
-import type { AccountBridgeResponse, BridgeResponse } from '../../types/bridge'
+import type {
+  AccountBridgeResponse,
+  BridgeResponse,
+  OwnerPoolResponse,
+} from '../../types/bridge'
 import { fmt } from '../../utils/format'
 import {
   KIND_LABELS,
@@ -13,6 +17,7 @@ import {
   formatTimeUntil,
   timeUntil,
 } from './bridge'
+import PensionDeductionModal from './PensionDeductionModal'
 
 interface BridgeSectionProps {
   isMobile: boolean
@@ -55,6 +60,51 @@ function BirthDateEditor({
       />
       <Button onClick={save} loading={saving} disabled={!value}>
         저장
+      </Button>
+    </div>
+  )
+}
+
+function OwnerPoolRow({
+  pool,
+  onEdit,
+}: {
+  pool: OwnerPoolResponse
+  onEdit: () => void
+}) {
+  return (
+    <div
+      data-testid={`bridge-owner-${pool.owner}`}
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 8,
+        flexWrap: 'wrap',
+        fontSize: 12,
+        color: 'var(--text-2)',
+      }}
+    >
+      <div>
+        <b style={{ color: 'var(--text)' }}>{pool.owner}</b> · 비과세 원금{' '}
+        <span className="mono" style={{ color: 'var(--text)' }}>
+          {fmt.won(Number(pool.pool))}
+        </span>{' '}
+        <span className="mono">
+          (납입 {fmt.won(Number(pool.total_contributed))} − 공제{' '}
+          {fmt.won(Number(pool.total_deducted))}
+          {Number(pool.prior_withdrawals) > 0 &&
+            ` − 인출 ${fmt.won(Number(pool.prior_withdrawals))}`}
+          )
+        </span>
+        {!pool.deductions_entered && (
+          <span style={{ color: 'var(--bad)', marginLeft: 6 }}>
+            공제 내역 미입력
+          </span>
+        )}
+      </div>
+      <Button size="small" onClick={onEdit}>
+        {pool.deductions_entered ? '공제 내역 수정' : '공제 내역 입력'}
       </Button>
     </div>
   )
@@ -144,6 +194,7 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [editingBirth, setEditingBirth] = useState(false)
+  const [deductionOwner, setDeductionOwner] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -268,6 +319,30 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
         </div>
       )}
 
+      {bridge && bridge.owners.length > 0 && (
+        <div
+          style={{
+            display: 'grid',
+            gap: 6,
+            marginBottom: 12,
+            padding: '10px 12px',
+            border: '1px dashed var(--border)',
+            borderRadius: 'var(--radius-sm)',
+          }}
+        >
+          <div className="label-caps">
+            연금계좌 비과세 원금 · 사람 단위 (납입 − 세액공제)
+          </div>
+          {bridge.owners.map((pool) => (
+            <OwnerPoolRow
+              key={pool.owner}
+              pool={pool}
+              onEdit={() => setDeductionOwner(pool.owner)}
+            />
+          ))}
+        </div>
+      )}
+
       {bridge && bridge.accounts.length > 0 && (
         <div
           className="grid"
@@ -303,6 +378,14 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
           세법 기준 근사값입니다.
         </div>
       )}
+      <PensionDeductionModal
+        owner={deductionOwner}
+        onClose={() => setDeductionOwner(null)}
+        onSaved={() => {
+          setDeductionOwner(null)
+          load()
+        }}
+      />
     </div>
   )
 }

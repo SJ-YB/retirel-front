@@ -40,6 +40,7 @@ function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
         bank: 'hantu',
         number: '111',
         nickname: '연금저축',
+        owner: '최영범',
         kind: 'pension_savings',
         valuation: '10000000',
         gross: '10000000',
@@ -67,6 +68,7 @@ function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
         bank: 'hantu',
         number: '333',
         nickname: null,
+        owner: '최영범',
         kind: 'irp',
         valuation: '1000000',
         gross: '1000000',
@@ -76,6 +78,26 @@ function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
         isa_maturity_date: null,
         slices: [],
         warnings: ['profile_missing', 'termination_required'],
+      },
+    ],
+    owners: [
+      {
+        owner: '최영범',
+        total_contributed: '20000000',
+        total_deducted: '16000000',
+        prior_withdrawals: '0',
+        pool: '4000000',
+        allocated: '4000000',
+        deductions_entered: true,
+      },
+      {
+        owner: '김시진',
+        total_contributed: '0',
+        total_deducted: '0',
+        prior_withdrawals: '0',
+        pool: '0',
+        allocated: '0',
+        deductions_entered: false,
       },
     ],
     ...overrides,
@@ -106,6 +128,14 @@ describe('BridgeSection', () => {
     const pension = screen.getByTestId('bridge-account-111')
     expect(
       within(pension).getByText('세액공제분 + 운용수익 · 16.5%'),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('bridge-owner-최영범')).toHaveTextContent(
+      '비과세 원금 4,000,000원',
+    )
+    expect(
+      within(screen.getByTestId('bridge-owner-김시진')).getByRole('button', {
+        name: '공제 내역 입력',
+      }),
     ).toBeInTheDocument()
     const irp = screen.getByTestId('bridge-account-333')
     expect(

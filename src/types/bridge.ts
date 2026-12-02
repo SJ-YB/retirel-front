@@ -14,6 +14,7 @@ export type WithdrawalSliceKind =
 export type BridgeWarning =
   | 'no_valuation'
   | 'profile_missing'
+  | 'deductions_missing'
   | 'isa_opened_on_missing'
   | 'termination_required'
 
@@ -28,6 +29,7 @@ export interface AccountBridgeResponse {
   bank: string
   number: string
   nickname: string | null
+  owner: string
   kind: TaxAccountKind
   valuation: string
   gross: string
@@ -50,6 +52,18 @@ export interface BridgeResponse {
   pension_age: number
   pension_eligible_date: string | null
   accounts: AccountBridgeResponse[]
+  owners: OwnerPoolResponse[]
+}
+
+// 소유자별 비과세 원금(과세제외금액)과 계좌 배분 결과.
+export interface OwnerPoolResponse {
+  owner: string
+  total_contributed: string
+  total_deducted: string
+  prior_withdrawals: string
+  pool: string
+  allocated: string
+  deductions_entered: boolean
 }
 
 // GET/PATCH /api/v1/users/me
@@ -61,10 +75,10 @@ export interface UserResponse {
 }
 
 // GET/PUT /api/v1/accounts/{bank}/{number}/pension-profile
+// 세액공제는 사람 단위라 계좌에는 납입액만 둔다.
 export interface ContributionYear {
   year: number
   contributed: string
-  deducted: string
 }
 
 export interface PensionProfileRequest {
@@ -75,7 +89,25 @@ export interface PensionProfileRequest {
 }
 
 export interface PensionProfileResponse extends PensionProfileRequest {
-  non_deducted_principal: string
+  total_contributed: string
+}
+
+// GET /api/v1/pension-deductions, PUT /api/v1/pension-deductions/{owner}
+// 공제확인서의 연금계좌 칸 괄호 안 금액(세액공제 대상금액).
+export interface DeductionYear {
+  year: number
+  deducted: string
+}
+
+export interface OwnerDeductionsRequest {
+  years: DeductionYear[]
+}
+
+export interface OwnerDeductionsResponse {
+  owner: string
+  entered: boolean
+  years: DeductionYear[]
+  total_deducted: string
 }
 
 // GET/PUT /api/v1/accounts/{bank}/{number}/isa-profile
