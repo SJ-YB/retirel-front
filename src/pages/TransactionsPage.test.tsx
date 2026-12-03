@@ -123,7 +123,7 @@ describe('TransactionsPage 종목명', () => {
 
     await screen.findByText('O')
     const urls = mockedGet.mock.calls.map(([url]) => url)
-    expect(urls).not.toContain('/assets/holdings')
+    expect(urls.some((url) => url.includes('/assets/'))).toBe(false)
     expect(urls.every((url) => url.startsWith('/v1/'))).toBe(true)
   })
 })
