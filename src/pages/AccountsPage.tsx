@@ -6,13 +6,20 @@ import { useUiStore } from '../stores'
 import type {
   Account,
   AccountApiResponse,
+  AccountSummary,
+  AccountSummaryApiResponse,
   CreateAccountApiRequest,
   CreateAccountRequest,
   UpdateAccountApiRequest,
 } from '../types/account'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { fmt } from '../utils/format'
-import { apiIdentity, fromApiAccount } from '../utils/account'
+import {
+  accountKey,
+  apiIdentity,
+  fromApiAccount,
+  fromApiAccountSummary,
+} from '../utils/account'
 import PageHeader from '../components/ui/PageHeader'
 import Icon from '../components/ui/Icon'
 import AccountFormModal from './accounts/AccountFormModal'
@@ -47,11 +54,37 @@ function SumItem({
   )
 }
 
+// 비중(%)을 정수로 보인다. 모르면 —.
+function sharePct(n: number | null): string {
+  return n == null ? '—' : `${Math.round(n)}%`
+}
+
+// 카드 잔액 아래 한 줄. 연동 계좌는 보유 종목 수와 평가손익률,
+// 연동하지 않는 계좌는 잔액이 납입원금임을 알린다.
+function SummaryLine({ summary }: { summary: AccountSummary | undefined }) {
+  if (!summary) return <>—</>
+  if (summary.balanceKind === 'principal') return <>납입원금</>
+  const { gainPct } = summary
+  return (
+    <>
+      {summary.heldStocks}종목 · 평가손익률{' '}
+      {gainPct == null ? (
+        '—'
+      ) : (
+        <span className={gainPct >= 0 ? 'pos' : 'neg'}>{fmt.pct(gainPct)}</span>
+      )}
+    </>
+  )
+}
+
 function AccountCard({
   account,
+  summary,
   onClick,
 }: {
   account: Account
+  // 요약을 아직 못 받았거나 받지 못하면 undefined. 금액을 지어내지 않고 —로 둔다.
+  summary: AccountSummary | undefined
   onClick: () => void
 }) {
   return (
@@ -59,6 +92,7 @@ function AccountCard({
       className="card"
       role="button"
       tabIndex={0}
+      data-testid={`account-card-${account.id}`}
       onClick={onClick}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -73,56 +107,30 @@ function AccountCard({
         transition: 'all 0.15s ease',
       }}
     >
-      <div className="stripe" style={{ background: account.stripe }} />
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-        }}
-      >
-        <div>
-          <div className="label-caps" style={{ marginBottom: 6 }}>
-            {account.bank} · {account.type}
-          </div>
-          <div className="serif" style={{ fontSize: 20, marginBottom: 4 }}>
-            {account.name}
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12,
-              color: 'var(--text-2)',
-            }}
-          >
-            <Icon name="user" size={12} /> {account.owner}
-          </div>
+      <div className="stripe" style={{ background: 'var(--accent)' }} />
+      <div>
+        <div className="label-caps" style={{ marginBottom: 6 }}>
+          {account.bank} · {account.type}
+        </div>
+        <div className="serif" style={{ fontSize: 20, marginBottom: 4 }}>
+          {account.name}
         </div>
         <div
           style={{
-            fontSize: 10,
-            fontFamily: 'var(--mono)',
-            letterSpacing: '0.08em',
-            padding: '3px 8px',
-            borderRadius: 4,
-            background:
-              account.currency === 'KRW'
-                ? 'var(--accent-dim)'
-                : 'rgba(110,231,168,0.14)',
-            color:
-              account.currency === 'KRW'
-                ? 'var(--accent-hi)'
-                : 'var(--emerald)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12,
+            color: 'var(--text-2)',
           }}
         >
-          {account.currency}
+          <Icon name="user" size={12} /> {account.owner}
         </div>
       </div>
 
       <div
         className="serif num"
+        data-testid="account-balance"
         style={{
           fontSize: 22,
           margin: '14px 0 4px',
@@ -130,19 +138,22 @@ function AccountCard({
           whiteSpace: 'nowrap',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
+          color:
+            summary && summary.balanceKrw == null ? 'var(--text-3)' : undefined,
         }}
       >
-        {fmt.money(account.balance, account.currency)}
+        {!summary
+          ? '—'
+          : summary.balanceKrw == null
+            ? '평가 전'
+            : fmt.won(summary.balanceKrw)}
       </div>
-      <div className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
-        {account.positions != null && account.positions > 0 ? (
-          <>
-            {account.positions} positions ·{' '}
-            <span className="pos">+{account.ytd}% YTD</span>
-          </>
-        ) : (
-          <>현금 · 이자 {account.ytd ?? 0}%</>
-        )}
+      <div
+        className="mono"
+        data-testid="account-summary-line"
+        style={{ fontSize: 11, color: 'var(--text-3)' }}
+      >
+        <SummaryLine summary={summary} />
       </div>
 
       <div className="hr" style={{ margin: '16px 0 12px' }} />
@@ -155,21 +166,26 @@ function AccountCard({
       >
         <div>
           <div className="label-caps" style={{ fontSize: 9 }}>
-            주식
+            국내
           </div>
-          <div className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>
-            {account.stocksPct ?? 0}%
+          <div
+            className="mono"
+            data-testid="account-domestic"
+            style={{ fontSize: 13, color: 'var(--text)' }}
+          >
+            {sharePct(summary?.domesticPct ?? null)}
           </div>
         </div>
         <div>
           <div className="label-caps" style={{ fontSize: 9 }}>
-            현금
+            해외
           </div>
           <div
             className="mono"
+            data-testid="account-overseas"
             style={{ fontSize: 13, color: 'var(--text-2)' }}
           >
-            {account.cashPct ?? 0}%
+            {sharePct(summary?.overseasPct ?? null)}
           </div>
         </div>
         <div>
@@ -178,9 +194,10 @@ function AccountCard({
           </div>
           <div
             className="mono"
+            data-testid="account-transactions"
             style={{ fontSize: 13, color: 'var(--text-2)' }}
           >
-            {account.txCount ?? 0}
+            {summary ? summary.transactions : '—'}
           </div>
         </div>
       </div>
@@ -191,6 +208,11 @@ function AccountCard({
 function AccountsPage() {
   const isMobile = useIsMobile()
   const [accounts, setAccounts] = useState<Account[]>([])
+  // 계좌별 요약(키: accountKey). 받지 못했으면 null이고 금액은 —로 보인다.
+  const [summaries, setSummaries] = useState<Map<
+    string,
+    AccountSummary
+  > | null>(null)
   const [loading, setLoading] = useState(false)
   const [modal, setModal] = useState<ModalState | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -199,14 +221,33 @@ function AccountsPage() {
 
   const fetchAccounts = useCallback(async () => {
     setLoading(true)
-    try {
-      const { data } = await apiClient.get<AccountApiResponse[]>('/v1/accounts')
+    // 계좌 목록(식별 정보)과 계좌별 요약(금액)을 함께 부른다. 요약이 실패해도
+    // 카드는 보이되 금액은 지어내지 않는다.
+    const [listResult, summaryResult] = await Promise.allSettled([
+      apiClient.get<AccountApiResponse[]>('/v1/accounts'),
+      apiClient.get<AccountSummaryApiResponse[]>('/v1/accounts/summary'),
+    ])
+    if (listResult.status === 'fulfilled') {
+      const { data } = listResult.value
       setAccounts(Array.isArray(data) ? data.map(fromApiAccount) : [])
-    } catch {
+    } else {
       showToast({ message: '계좌 목록을 불러오지 못했습니다', type: 'error' })
-    } finally {
-      setLoading(false)
     }
+    if (summaryResult.status === 'fulfilled') {
+      const { data } = summaryResult.value
+      setSummaries(
+        new Map(
+          (Array.isArray(data) ? data : []).map((row) => [
+            accountKey(row),
+            fromApiAccountSummary(row),
+          ]),
+        ),
+      )
+    } else {
+      setSummaries(null)
+      showToast({ message: '계좌 잔액을 불러오지 못했습니다', type: 'error' })
+    }
+    setLoading(false)
   }, [showToast])
 
   useEffect(() => {
@@ -214,17 +255,18 @@ function AccountsPage() {
   }, [fetchAccounts])
 
   const totals = useMemo(() => {
-    // 고정 환율로 달러를 환산하지 않는다. 계좌 응답이 아직 잔액을 주지 않아
-    // (fromApiAccount 가 모두 0원 원화로 둔다) 원화 잔액만 더한다. 달러 잔액을
-    // 포함한 합계는 계좌 요약 API(#57)로 바꾼다.
-    const totalKrw = accounts
-      .filter((a) => a.currency === 'KRW')
-      .reduce((sum, a) => sum + a.balance, 0)
-    const krwCount = accounts.filter((a) => a.currency === 'KRW').length
-    const usdCount = accounts.filter((a) => a.currency === 'USD').length
+    // 잔액을 아는 계좌만 더한다(평가 전 계좌는 0으로 치지 않고 뺀다).
+    // 요약을 받지 못했으면 합계도 모른다.
+    const totalKrw =
+      summaries == null
+        ? null
+        : accounts.reduce(
+            (sum, a) => sum + (summaries.get(a.id)?.balanceKrw ?? 0),
+            0,
+          )
     const owners = new Set(accounts.map((a) => a.owner))
-    return { totalKrw, krwCount, usdCount, ownerCount: owners.size }
-  }, [accounts])
+    return { totalKrw, ownerCount: owners.size }
+  }, [accounts, summaries])
 
   const editingAccount = modal?.account ?? null
 
@@ -362,11 +404,11 @@ function AccountsPage() {
         >
           <SumItem
             label="TOTAL ASSETS"
-            value={fmt.krwShort(totals.totalKrw)}
+            value={
+              totals.totalKrw == null ? '—' : fmt.krwShort(totals.totalKrw)
+            }
             accent
           />
-          <SumItem label="KRW ACCOUNTS" value={totals.krwCount} />
-          <SumItem label="USD ACCOUNTS" value={totals.usdCount} />
         </div>
 
         {loading && accounts.length === 0 ? (
@@ -395,6 +437,7 @@ function AccountsPage() {
               <AccountCard
                 key={acc.id}
                 account={acc}
+                summary={summaries?.get(acc.id)}
                 onClick={() => handleEdit(acc)}
               />
             ))}

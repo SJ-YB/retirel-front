@@ -15,22 +15,57 @@ export type AccountType =
 
 export type AccountOwner = '남편' | '아내' | '공동'
 
+// 계좌 식별 정보. 잔액 등 금액은 계좌별 요약(AccountSummary)에서 따로 받는다.
 export interface Account {
   id: string
   name: string
   bank: string
   accountNumber: string
-  currency: Currency
   ownerName: string
-  balance: number
   type: AccountType
   owner: AccountOwner
-  positions?: number
-  ytd?: number
-  stocksPct?: number
-  cashPct?: number
-  txCount?: number
-  stripe: string
+}
+
+// 잔액의 뜻. valuation: 최신 주식 평가액(연동 계좌),
+// principal: 입금 − 출금 누계(예적금·주택청약 등 연동하지 않는 계좌).
+export type BalanceKind = 'valuation' | 'principal'
+
+// 백엔드(GET /api/v1/accounts/summary)가 반환하는 계좌 하나의 요약.
+// 금액은 문자열이고, 모르는 값은 0이 아니라 null이다.
+export interface AccountSummaryApiResponse {
+  bank: Bank
+  number: string
+  owner: string
+  nickname: string | null
+  type: AccountApiType
+  balance_kind: BalanceKind
+  balance_krw: string | null
+  has_valuation: boolean
+  valuation_date: string | null
+  krw_assets: string | null
+  usd_assets: string | null
+  net_worth_krw: string | null
+  held_stocks: number
+  transactions: number
+  cost_basis: string | null
+  unrealized_gain: string | null
+  unpriced_tickers: string[]
+  unconverted_transactions: number
+}
+
+// 화면용 계좌 요약. 모르는 값은 null로 두고 화면에서 0으로 지어내지 않는다.
+export interface AccountSummary {
+  balanceKind: BalanceKind
+  // 잔액(원). 연동 계좌인데 평가가 없으면 null(평가 전).
+  balanceKrw: number | null
+  valuationDate: string | null
+  heldStocks: number
+  transactions: number
+  // 평가액 중 국내(원화 표시)·해외(달러 표시) 자산 비중(%). 평가가 없으면 null.
+  domesticPct: number | null
+  overseasPct: number | null
+  // 평가손익률(%) = 평가손익 / 매수원가. 알 수 없으면 null.
+  gainPct: number | null
 }
 
 export interface CreateAccountRequest {

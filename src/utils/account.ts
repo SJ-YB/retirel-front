@@ -3,6 +3,8 @@ import type {
   AccountApiResponse,
   AccountApiType,
   AccountOwner,
+  AccountSummary,
+  AccountSummaryApiResponse,
   AccountType,
   Bank,
 } from '../types/account'
@@ -41,27 +43,61 @@ export function toApiAccountType(label: AccountType): AccountApiType {
   return found ? found[0] : DEFAULT_ACCOUNT_TYPE
 }
 
-// 백엔드는 {bank, number, owner, nickname}만 보관하므로, 화면용 Account의
-// 잔액/통화 등 나머지 필드는 기본값으로 채운다(추후 백엔드 확장 시 정리).
+// 백엔드 계좌 응답 → 화면용 계좌 식별 정보. 금액은 fromApiAccountSummary가 채운다.
 export function fromApiAccount(api: AccountApiResponse): Account {
   return {
-    id: `${api.bank}-${api.number}`,
+    id: accountKey(api),
     name: api.nickname ?? api.number,
     bank: BANK_LABELS[api.bank] ?? api.bank,
     accountNumber: api.number,
-    currency: 'KRW',
     ownerName: api.owner,
-    balance: 0,
     type:
       ACCOUNT_TYPE_LABELS[api.type] ??
       ACCOUNT_TYPE_LABELS[DEFAULT_ACCOUNT_TYPE],
     owner: api.owner as AccountOwner,
-    positions: 0,
-    ytd: 0,
-    stocksPct: 0,
-    cashPct: 100,
-    txCount: 0,
-    stripe: 'var(--accent)',
+  }
+}
+
+// 계좌 목록과 계좌별 요약을 잇는 키. Account.id와 같은 형식이다.
+export function accountKey(api: { bank: string; number: string }): string {
+  return `${api.bank}-${api.number}`
+}
+
+function toNumber(value: string | null): number | null {
+  if (value == null) return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+// 백엔드 계좌 요약 → 화면용 요약. 모르는 금액은 null 그대로 둔다.
+export function fromApiAccountSummary(
+  api: AccountSummaryApiResponse,
+): AccountSummary {
+  const krwAssets = toNumber(api.krw_assets)
+  const netWorth = toNumber(api.net_worth_krw)
+  const costBasis = toNumber(api.cost_basis)
+  const gain = toNumber(api.unrealized_gain)
+
+  // 해외 비중은 환율 없이 구하도록 원화 환산 합에서 원화 자산을 빼서 얻는다.
+  let domesticPct: number | null = null
+  let overseasPct: number | null = null
+  if (krwAssets != null && netWorth != null && netWorth > 0) {
+    domesticPct = (krwAssets / netWorth) * 100
+    overseasPct = ((netWorth - krwAssets) / netWorth) * 100
+  }
+
+  return {
+    balanceKind: api.balance_kind,
+    balanceKrw: toNumber(api.balance_krw),
+    valuationDate: api.valuation_date,
+    heldStocks: api.held_stocks,
+    transactions: api.transactions,
+    domesticPct,
+    overseasPct,
+    gainPct:
+      gain != null && costBasis != null && costBasis > 0
+        ? (gain / costBasis) * 100
+        : null,
   }
 }
 
