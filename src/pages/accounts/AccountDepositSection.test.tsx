@@ -36,6 +36,7 @@ function tx(
     type: 'deposit',
     traded_at: '2026-09-25',
     amount: { currency: 'krw', amount: '100000' },
+    amount_krw: '100000',
     ticker: null,
     name: null,
     quantity: null,

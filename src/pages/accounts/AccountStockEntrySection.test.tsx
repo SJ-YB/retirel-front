@@ -30,6 +30,7 @@ function tx(
     type: 'buy',
     traded_at: '2021-08-06',
     amount: { currency: 'krw', amount: '90000' },
+    amount_krw: '90000',
     ticker: '377300',
     name: '카카오페이',
     quantity: '1',

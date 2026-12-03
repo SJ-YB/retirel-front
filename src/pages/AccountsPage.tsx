@@ -11,7 +11,7 @@ import type {
   UpdateAccountApiRequest,
 } from '../types/account'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { fmt, toKrw } from '../utils/format'
+import { fmt } from '../utils/format'
 import { apiIdentity, fromApiAccount } from '../utils/account'
 import PageHeader from '../components/ui/PageHeader'
 import Icon from '../components/ui/Icon'
@@ -214,10 +214,12 @@ function AccountsPage() {
   }, [fetchAccounts])
 
   const totals = useMemo(() => {
-    const totalKrw = accounts.reduce(
-      (sum, a) => sum + toKrw(a.balance, a.currency),
-      0,
-    )
+    // 고정 환율로 달러를 환산하지 않는다. 계좌 응답이 아직 잔액을 주지 않아
+    // (fromApiAccount 가 모두 0원 원화로 둔다) 원화 잔액만 더한다. 달러 잔액을
+    // 포함한 합계는 계좌 요약 API(#57)로 바꾼다.
+    const totalKrw = accounts
+      .filter((a) => a.currency === 'KRW')
+      .reduce((sum, a) => sum + a.balance, 0)
     const krwCount = accounts.filter((a) => a.currency === 'KRW').length
     const usdCount = accounts.filter((a) => a.currency === 'USD').length
     const owners = new Set(accounts.map((a) => a.owner))

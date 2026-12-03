@@ -25,6 +25,8 @@ function tx(
     type: 'dividend',
     traded_at: '2026-09-15',
     amount: { currency: 'usd', amount: '26.90' },
+    // 거래일 환율 1400 으로 환산한 세전 원화 금액.
+    amount_krw: '37660',
     ticker: 'O',
     name: 'REALTY INCOME',
     quantity: null,
@@ -96,6 +98,76 @@ describe('TransactionsPage 배당', () => {
     render(<TransactionsPage />)
 
     expect(await screen.findByText('- $ 560.00')).toBeInTheDocument()
+  })
+})
+
+describe('TransactionsPage 원화 금액', () => {
+  it('달러 거래는 백엔드가 거래일 환율로 환산한 원화 금액을 보인다', async () => {
+    // 환율 1400 으로 100 달러 = 140,000원.
+    serve([
+      tx({
+        type: 'buy',
+        quantity: '1',
+        amount: { currency: 'usd', amount: '100.00' },
+        amount_krw: '140000',
+        tax: null,
+      }),
+    ])
+
+    render(<TransactionsPage />)
+
+    expect(await screen.findByTestId('tx-amount-krw')).toHaveTextContent(
+      '140,000원',
+    )
+    expect(screen.getByText('− ₩ 140K')).toBeInTheDocument()
+  })
+
+  it('배당의 원화 금액은 세후 금액 비율로 보인다', async () => {
+    serve([tx()])
+
+    render(<TransactionsPage />)
+
+    // 37,660원 × 22.86 / 26.90 = 32,004원
+    expect(await screen.findByTestId('tx-amount-krw')).toHaveTextContent(
+      '32,004원',
+    )
+  })
+
+  it('환율이 없어 원화 금액이 null 이면 — 로 보이고 일별 합계도 — 로 둔다', async () => {
+    serve([
+      tx({
+        type: 'buy',
+        quantity: '1',
+        amount: { currency: 'usd', amount: '100.00' },
+        amount_krw: null,
+        tax: null,
+      }),
+    ])
+
+    render(<TransactionsPage />)
+
+    expect(await screen.findByTestId('tx-amount-krw')).toHaveTextContent('—')
+    expect(screen.queryByText(/₩/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/원$/)).not.toBeInTheDocument()
+  })
+
+  it('원화 거래는 원화 금액을 한 번만 보인다', async () => {
+    serve([
+      tx({
+        type: 'deposit',
+        ticker: null,
+        name: null,
+        amount: { currency: 'krw', amount: '50000' },
+        amount_krw: '50000',
+        tax: null,
+      }),
+    ])
+
+    render(<TransactionsPage />)
+
+    expect(await screen.findByText('+ 50,000원')).toBeInTheDocument()
+    expect(screen.queryByTestId('tx-amount-krw')).not.toBeInTheDocument()
+    expect(screen.getByText('+ ₩ 50K')).toBeInTheDocument()
   })
 })
 

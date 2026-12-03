@@ -69,13 +69,3 @@ export const fmt = {
     return `${y} ${m} ${day}`
   },
 }
-
-export const USD_KRW_FALLBACK = 1364.2
-
-export function toKrw(
-  value: number,
-  currency: Currency,
-  rate: number = USD_KRW_FALLBACK,
-): number {
-  return currency === 'USD' ? value * rate : value
-}

@@ -10,7 +10,7 @@ import type {
   TransactionType,
 } from '../types/transaction'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { fmt, toKrw } from '../utils/format'
+import { fmt } from '../utils/format'
 import { fromApiAccount } from '../utils/account'
 import PageHeader from '../components/ui/PageHeader'
 import Icon from '../components/ui/Icon'
@@ -25,6 +25,16 @@ function fromApiTransaction(api: TransactionApiResponse): Transaction {
   // 배당은 백엔드가 세전 금액과 원천징수 세금을 나눠 준다. 계좌에 실제로 들어온
   // 돈과 맞도록 화면 금액은 세후로 보인다.
   const isDividend = type === 'DIVIDEND'
+  const net = isDividend ? amount - tax : amount
+  // 원화 금액은 백엔드가 거래일 환율로 환산해 준 값을 쓴다. 배당은 세전 금액 기준이라
+  // 화면 금액(세후)과 같은 비율로 줄인다.
+  const grossKrw = api.amount_krw != null ? Number(api.amount_krw) : null
+  const amountKrw =
+    grossKrw == null
+      ? null
+      : isDividend && amount !== 0
+        ? Math.round((grossKrw * net) / amount)
+        : grossKrw
   return {
     id: api.id,
     accountId: `${api.account.bank}-${api.account.number}`,
@@ -33,7 +43,8 @@ function fromApiTransaction(api: TransactionApiResponse): Transaction {
     ticker: api.ticker ?? '',
     name: api.name ?? '',
     quantity: api.quantity != null ? Number(api.quantity) : 0,
-    amount: isDividend ? amount - tax : amount,
+    amount: net,
+    amountKrw,
     fee: api.fee != null ? Number(api.fee.amount) : 0,
     tax,
     memo: '',
@@ -231,7 +242,18 @@ function TxRow({
           flexShrink: 0,
         }}
       >
-        {sign} {fmt.money(t.amount, ccy)}
+        <div>
+          {sign} {fmt.money(t.amount, ccy)}
+        </div>
+        {ccy !== 'KRW' && (
+          <div
+            data-testid="tx-amount-krw"
+            title="거래일 환율로 환산한 원화 금액"
+            style={{ fontSize: 11, color: 'var(--text-3)' }}
+          >
+            {t.amountKrw != null ? fmt.won(t.amountKrw) : '—'}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -405,13 +427,15 @@ function TransactionsPage() {
               </div>
             ) : (
               groups.map(([date, items]) => {
-                const dayTotal = items.reduce((sum, t) => {
-                  const ccy = (t.currency ??
-                    accountMap.get(t.accountId)?.currency ??
-                    'KRW') as 'KRW' | 'USD'
-                  const krwAmount = toKrw(t.amount, ccy)
-                  return sum + (resolveSign(t) === '+' ? krwAmount : -krwAmount)
-                }, 0)
+                // 원화 금액을 모르는 거래가 하나라도 있으면 합계를 지어내지 않고 — 로 둔다.
+                const dayTotal = items.some((t) => t.amountKrw == null)
+                  ? null
+                  : items.reduce((sum, t) => {
+                      const krwAmount = t.amountKrw ?? 0
+                      return (
+                        sum + (resolveSign(t) === '+' ? krwAmount : -krwAmount)
+                      )
+                    }, 0)
                 return (
                   <div key={date}>
                     <div
@@ -444,11 +468,14 @@ function TransactionsPage() {
                           style={{
                             marginLeft: 8,
                             color:
-                              dayTotal >= 0 ? 'var(--pos)' : 'var(--text-2)',
+                              dayTotal != null && dayTotal >= 0
+                                ? 'var(--pos)'
+                                : 'var(--text-2)',
                           }}
                         >
-                          {dayTotal >= 0 ? '+' : '−'}{' '}
-                          {fmt.krwShort(Math.abs(dayTotal))}
+                          {dayTotal == null
+                            ? '—'
+                            : `${dayTotal >= 0 ? '+' : '−'} ${fmt.krwShort(Math.abs(dayTotal))}`}
                         </span>
                       </div>
                     </div>
