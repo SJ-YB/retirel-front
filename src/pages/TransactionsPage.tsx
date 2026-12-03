@@ -130,7 +130,7 @@ function TxRow({
   const kind = resolveKind(t)
   const sign = resolveSign(t)
   const account = accountMap.get(t.accountId)
-  const ccy = (t.currency ?? account?.currency ?? 'KRW') as 'KRW' | 'USD'
+  const ccy = (t.currency ?? 'KRW') as 'KRW' | 'USD'
   // 종목코드 대신 종목이름으로 표기한다.
   // 백엔드가 종목 마스터에서 찾아 내려준 이름을 쓰고, 없으면 코드를 보여준다.
   const securityName = t.ticker ? t.name || t.ticker : ''
