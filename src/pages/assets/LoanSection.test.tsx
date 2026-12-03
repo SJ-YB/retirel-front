@@ -42,6 +42,7 @@ function loan(overrides: Partial<LoanResponse> = {}): LoanResponse {
     id: 'loan-1',
     alias: '주택담보대출',
     principal: '300000000',
+    balance: '300000000',
     interest_rate: '3.5',
     maturity_date: '2046-09-01',
     created_at: '2026-09-26T10:00:00',
@@ -78,7 +79,9 @@ function httpError(status: number): AxiosError {
 async function fillLoanForm(
   user: ReturnType<typeof userEvent.setup>,
   dialog: HTMLElement,
-  values: Partial<Record<'alias' | 'principal' | 'interest_rate', string>> & {
+  values: Partial<
+    Record<'alias' | 'principal' | 'balance' | 'interest_rate', string>
+  > & {
     maturity_date?: string
   },
 ) {
@@ -86,6 +89,7 @@ async function fillLoanForm(
   const labels = {
     alias: '별칭',
     principal: '대출금액',
+    balance: '현재 잔액',
     interest_rate: '금리 (연, %)',
   } as const
   for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
@@ -135,6 +139,18 @@ describe('부채 탭', () => {
     expect(screen.getByRole('button', { name: /부채/ })).toHaveTextContent('1')
   })
 
+  it('카드에는 대출금액이 아니라 현재 잔액을 크게 보여준다', async () => {
+    const user = userEvent.setup()
+    serve({ loans: [loan({ balance: '120000000' })] })
+
+    await openDebtsTab(user)
+
+    expect(await screen.findByText('-120,000,000원')).toBeInTheDocument()
+    expect(
+      screen.getByText('현재 잔액 · 대출금액 300,000,000원'),
+    ).toBeInTheDocument()
+  })
+
   it('대출이 없으면 안내한다', async () => {
     const user = userEvent.setup()
     serve({ loans: [] })
@@ -146,7 +162,7 @@ describe('부채 탭', () => {
     ).toBeInTheDocument()
   })
 
-  it('대출 폼에는 별칭·대출금액·금리·만기일만 있다', async () => {
+  it('대출 폼에는 별칭·대출금액·현재 잔액·금리·만기일만 있다', async () => {
     const user = userEvent.setup()
     serve({ loans: [] })
 
@@ -157,9 +173,16 @@ describe('부채 탭', () => {
     const labels = Array.from(
       dialog.querySelectorAll('.ant-form-item-label label'),
     ).map((el) => el.textContent)
-    expect(labels).toEqual(['별칭', '대출금액', '금리 (연, %)', '만기일'])
+    expect(labels).toEqual([
+      '별칭',
+      '대출금액',
+      '현재 잔액',
+      '금리 (연, %)',
+      '만기일',
+    ])
   })
 
+  // 현재 잔액을 비워 두면 balance를 보내지 않아 백엔드가 대출금액으로 채운다.
   it('대출 폼을 채워 등록하면 금액을 문자열로 보내고 목록을 갱신한다', async () => {
     const user = userEvent.setup()
     const state = { loans: [] as LoanResponse[] }
@@ -195,6 +218,39 @@ describe('부채 탭', () => {
     })
   }, 15000) // 여러 필드를 타이핑하므로 전체 스위트와 함께 돌면 기본 5초를 넘길 수 있다.
 
+  it('현재 잔액을 입력해 등록하면 balance도 문자열로 보낸다', async () => {
+    const user = userEvent.setup()
+    const state = { loans: [] as LoanResponse[] }
+    serve(state)
+    mockedPost.mockImplementation(async () => {
+      state.loans = [loan({ balance: '250000000' })]
+      return { data: loan({ balance: '250000000' }) }
+    })
+
+    await openDebtsTab(user)
+    await user.click(await screen.findByRole('button', { name: /대출 추가/ }))
+    const dialog = await findDialog('대출 등록')
+    await fillLoanForm(user, dialog, {
+      alias: '주택담보대출',
+      principal: '300000000',
+      balance: '250000000',
+      interest_rate: '3.5',
+      maturity_date: '2046-09-01',
+    })
+    await user.click(within(dialog).getByRole('button', { name: '등록' }))
+
+    await waitFor(() =>
+      expect(mockedPost).toHaveBeenCalledWith('/v1/loans', {
+        alias: '주택담보대출',
+        principal: '300000000',
+        balance: '250000000',
+        interest_rate: '3.5',
+        maturity_date: '2046-09-01',
+      }),
+    )
+    expect(await screen.findByText('-250,000,000원')).toBeInTheDocument()
+  }, 15000)
+
   it('대출 필수값이 비어 있으면 요청하지 않는다', async () => {
     const user = userEvent.setup()
     serve({ loans: [] })
@@ -213,8 +269,8 @@ describe('부채 탭', () => {
     const state = { loans: [loan()] }
     serve(state)
     mockedPut.mockImplementation(async () => {
-      state.loans = [loan({ principal: '200000000' })]
-      return { data: loan({ principal: '200000000' }) }
+      state.loans = [loan({ balance: '200000000' })]
+      return { data: loan({ balance: '200000000' }) }
     })
 
     await openDebtsTab(user)
@@ -224,14 +280,18 @@ describe('부채 탭', () => {
     const dialog = await findDialog('대출 수정')
     expect(within(dialog).getByLabelText('별칭')).toHaveValue('주택담보대출')
     expect(within(dialog).getByLabelText('만기일')).toHaveValue('2046-09-01')
+    expect(within(dialog).getByLabelText('현재 잔액')).toHaveValue(
+      '300,000,000',
+    )
 
-    await fillLoanForm(user, dialog, { principal: '200000000' })
+    await fillLoanForm(user, dialog, { balance: '200000000' })
     await user.click(within(dialog).getByRole('button', { name: '수정' }))
 
     await waitFor(() =>
       expect(mockedPut).toHaveBeenCalledWith('/v1/loans/loan-1', {
         alias: '주택담보대출',
-        principal: '200000000',
+        principal: '300000000',
+        balance: '200000000',
         interest_rate: '3.5',
         maturity_date: '2046-09-01',
       }),

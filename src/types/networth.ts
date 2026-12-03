@@ -18,6 +18,21 @@ export interface NetWorthPointResponse {
   accounts: number
 }
 
+// 백엔드(GET /api/v1/net-worth/summary)의 최신일 순자산과 구성 요소. 모두 원화
+// Decimal 문자열이다. net_worth_krw = 주식 + 청약 + 예적금 + 임대 보증금 − 대출 잔액.
+// loan_krw는 양수로 오고 합계에서 뺀다. 추이(trend)의 점은 이 값과 달리 모두
+// 주식 평가액만 담는다.
+export interface NetWorthSummaryResponse {
+  // 추이의 마지막 날(주식 평가 최신일). 평가가 없으면 오늘이고 주식은 0이다.
+  date: string
+  stock_krw: string
+  housing_subscription_krw: string
+  savings_krw: string
+  rental_deposit_krw: string
+  loan_krw: string
+  net_worth_krw: string
+}
+
 // 백엔드(POST/GET /api/v1/net-worth/refresh)의 갱신 상태 응답.
 export interface NetWorthRefreshStatusResponse {
   running: boolean

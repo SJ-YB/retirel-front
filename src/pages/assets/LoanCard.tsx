@@ -11,6 +11,7 @@ function LoanCard({
   onClick: () => void
 }) {
   const principal = Number(loan.principal)
+  const balance = Number(loan.balance)
   const days = daysToMaturity(loan.maturity_date)
   const overdue = days < 0
 
@@ -78,10 +79,10 @@ function LoanCard({
           textOverflow: 'ellipsis',
         }}
       >
-        -{fmt.won(principal)}
+        -{fmt.won(balance)}
       </div>
       <div className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
-        대출금액
+        현재 잔액 · 대출금액 {fmt.won(principal)}
       </div>
 
       <div className="hr" style={{ margin: '16px 0 12px' }} />

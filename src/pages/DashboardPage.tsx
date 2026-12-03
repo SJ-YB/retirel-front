@@ -8,6 +8,7 @@ import type {
   AllocationResponse,
   NetWorthPointResponse,
   NetWorthRefreshStatusResponse,
+  NetWorthSummaryResponse,
   PrincipalPointResponse,
 } from '../types/networth'
 import type { RentalDepositResponse } from '../types/rentalDeposit'
@@ -228,6 +229,27 @@ function DashboardPage() {
     fetchAllocation()
   }, [fetchAllocation])
 
+  // HERO 순자산(GET /v1/net-worth/summary). 주식 평가액에 청약·예적금·임대 보증금을
+  // 더하고 대출 잔액을 뺀 최신일 값이다. 추이(trend)는 주식 평가액만 담으므로 따로
+  // 받는다. 실패하면 null로 두어 HERO가 '—'로 보이고 나머지 지표는 그대로 둔다.
+  const [summary, setSummary] = useState<NetWorthSummaryResponse | null>(null)
+
+  const fetchSummary = useCallback(async () => {
+    try {
+      const { data } = await apiClient.get<NetWorthSummaryResponse>(
+        '/v1/net-worth/summary',
+      )
+      setSummary(data ?? null)
+    } catch {
+      setSummary(null)
+      showToast({ message: '순자산을 불러오지 못했습니다', type: 'error' })
+    }
+  }, [showToast])
+
+  useEffect(() => {
+    fetchSummary()
+  }, [fetchSummary])
+
   const handleRefresh = async () => {
     try {
       const { data } = await apiClient.post<NetWorthRefreshStatusResponse>(
@@ -262,7 +284,7 @@ function DashboardPage() {
         if (cancelled) return
         if (!data.running || attempts >= POLL_LIMIT) {
           setRefreshing(false)
-          await Promise.all([fetchTrend(), fetchAllocation()])
+          await Promise.all([fetchTrend(), fetchAllocation(), fetchSummary()])
         }
       } catch {
         if (!cancelled) setRefreshing(false)
@@ -273,12 +295,9 @@ function DashboardPage() {
       cancelled = true
       clearInterval(timer)
     }
-  }, [refreshing, fetchTrend, fetchAllocation])
+  }, [refreshing, fetchTrend, fetchAllocation, fetchSummary])
 
   const latest = trend.length > 0 ? trend[trend.length - 1] : null
-  const heroValue = latest
-    ? Math.round(netWorthOf(latest, heroCcy)).toLocaleString('en-US')
-    : '—'
   // 환율은 평가에 실제로 쓴 값(그 날의 USD/KRW)을 보여준다. 평가된 순자산이
   // 없으면 비중 계산에 쓴 마지막 환율로 대신한다.
   const usdkrw = latest
@@ -286,6 +305,34 @@ function DashboardPage() {
     : allocation?.usdkrw != null
       ? Number(allocation.usdkrw)
       : null
+
+  // HERO 순자산과 구성 요소. 백엔드는 원화로만 주므로 USD로 볼 때는 위 환율
+  // (추이 마지막 날의 USD/KRW)로 나눈다. 환율이 없으면 달러 값은 '—'다.
+  const toHeroCcy = (krw: string): number | null => {
+    if (heroCcy === 'KRW') return Number(krw)
+    return usdkrw ? Number(krw) / usdkrw : null
+  }
+  const heroNumber = summary ? toHeroCcy(summary.net_worth_krw) : null
+  const heroValue =
+    heroNumber != null ? Math.round(heroNumber).toLocaleString('en-US') : '—'
+  const heroParts = summary
+    ? [
+        { label: '주식', krw: summary.stock_krw, sign: '' },
+        {
+          label: '청약·예적금',
+          krw: String(
+            Number(summary.housing_subscription_krw) +
+              Number(summary.savings_krw),
+          ),
+          sign: '+',
+        },
+        { label: '보증금', krw: summary.rental_deposit_krw, sign: '+' },
+        { label: '대출', krw: summary.loan_krw, sign: '−' },
+      ].map(({ label, krw, sign }) => {
+        const value = toHeroCcy(krw)
+        return `${sign ? sign + ' ' : ''}${label} ${value != null ? fmt.moneyShort(value, heroCcy) : '—'}`
+      })
+    : null
 
   // 평가 손익: 같은 날의 증권 평가액(순자산)과 보유 주식 매수원가를 비교한다.
   // 순자산은 증권 평가액만 담으므로 원금도 주식 매수금액만 쓴다.
@@ -460,6 +507,20 @@ function DashboardPage() {
                   {heroCcy === 'KRW' ? '원' : 'USD'}
                 </div>
               </div>
+              {heroParts && (
+                <div
+                  className="mono"
+                  data-testid="net-worth-parts"
+                  style={{
+                    marginTop: 10,
+                    fontSize: 12,
+                    color: 'var(--text-2)',
+                    wordBreak: 'keep-all',
+                  }}
+                >
+                  {heroParts.join(' ')}
+                </div>
+              )}
 
               <div
                 style={{
@@ -527,9 +588,11 @@ function DashboardPage() {
             footer={
               debt && (
                 <span className="muted">
-                  {debt.weightedRatePct != null
-                    ? `평균 금리 ${debt.weightedRatePct.toFixed(2)}% · ${loans?.length}건`
-                    : '등록된 대출 없음'}
+                  {!loans?.length
+                    ? '등록된 대출 없음'
+                    : debt.weightedRatePct != null
+                      ? `평균 금리 ${debt.weightedRatePct.toFixed(2)}% · ${loans.length}건`
+                      : `잔액 없음 · ${loans.length}건`}
                 </span>
               )
             }
@@ -621,6 +684,11 @@ function DashboardPage() {
                   color="var(--accent)"
                   label={`순자산 (${chartCcy} 환산 · 그 날의 환율)`}
                 />
+                {/* 추이의 점은 주식 평가액이다. 부채·보증금·청약은 최신일 값만 있어
+                    HERO 순자산에만 들어간다. */}
+                <span style={{ color: 'var(--text-3)' }}>
+                  최신일만 부채·보증금 반영 · 차트는 주식 평가액
+                </span>
               </div>
               {change && (
                 <div className="mono" style={{ color: 'var(--text-2)' }}>

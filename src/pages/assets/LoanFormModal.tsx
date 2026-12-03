@@ -16,8 +16,10 @@ interface LoanFormModalProps {
 /**
  * 대출 등록·수정 모달. 자산 화면 부채 탭에서 연다.
  *
- * 별칭·대출금액·금리·만기일만 받는다. 계좌 정보는 받지 않는다.
- * 값 검증(대출금액 양수, 금리 0 이상)은 백엔드가 최종 판단하지만, 같은 규칙을
+ * 별칭·대출금액·현재 잔액·금리·만기일만 받는다. 계좌 정보는 받지 않는다.
+ * 순자산에서는 대출금액이 아니라 현재 잔액을 뺀다. 잔액을 비워 두면 백엔드가
+ * 대출금액으로 채운다.
+ * 값 검증(대출금액 양수, 잔액·금리 0 이상)은 백엔드가 최종 판단하지만, 같은 규칙을
  * 폼에도 걸어 명백한 오입력은 요청 전에 막는다.
  */
 function LoanFormModal({
@@ -37,6 +39,7 @@ function LoanFormModal({
       form.setFieldsValue({
         alias: loan.alias,
         principal: Number(loan.principal),
+        balance: Number(loan.balance),
         interest_rate: Number(loan.interest_rate),
         maturity_date: loan.maturity_date,
       })
@@ -121,6 +124,30 @@ function LoanFormModal({
               type: 'number',
               min: 1,
               message: '대출금액은 0보다 커야 합니다',
+            },
+          ]}
+        >
+          <InputNumber<number>
+            style={{ width: '100%' }}
+            min={0}
+            step={1000000}
+            formatter={(value) =>
+              `${value ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+            }
+            parser={(value) => Number((value ?? '').replace(/,/g, ''))}
+            addonAfter="원"
+          />
+        </Form.Item>
+
+        <Form.Item
+          name="balance"
+          label="현재 잔액"
+          extra="비워 두면 대출금액으로 저장합니다"
+          rules={[
+            {
+              type: 'number',
+              min: 0,
+              message: '현재 잔액은 0 이상이어야 합니다',
             },
           ]}
         >

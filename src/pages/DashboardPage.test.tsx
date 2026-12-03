@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import DashboardPage from './DashboardPage'
 import { apiClient } from '../api'
-import type { NetWorthPointResponse } from '../types/networth'
+import type {
+  NetWorthPointResponse,
+  NetWorthSummaryResponse,
+} from '../types/networth'
 
 vi.mock('../api', () => ({
   apiClient: { get: vi.fn(), post: vi.fn() },
@@ -56,7 +59,25 @@ function point(
   }
 }
 
-/** URL별로 응답을 갈라 주는 apiClient.get 스텁. extra에 없는 URL은 실패한다. */
+function summary(
+  overrides: Partial<NetWorthSummaryResponse> = {},
+): NetWorthSummaryResponse {
+  return {
+    date: '2026-09-13',
+    stock_krw: '1140000',
+    housing_subscription_krw: '0',
+    savings_krw: '0',
+    rental_deposit_krw: '0',
+    loan_krw: '0',
+    net_worth_krw: '1140000',
+    ...overrides,
+  }
+}
+
+/**
+ * URL별로 응답을 갈라 주는 apiClient.get 스텁. extra에 없는 URL은 실패한다.
+ * 순자산 요약은 extra에 없으면 추이 마지막 점의 주식 평가액만 있는 것으로 준다.
+ */
 function respond(
   trend: NetWorthPointResponse[],
   running = false,
@@ -70,6 +91,16 @@ function respond(
       return Promise.resolve({ data: { running, started: false } })
     }
     if (url in extra) return Promise.resolve({ data: extra[url] })
+    if (url === '/v1/net-worth/summary' && trend.length > 0) {
+      const last = trend[trend.length - 1]
+      return Promise.resolve({
+        data: summary({
+          date: last.date,
+          stock_krw: last.net_worth_krw,
+          net_worth_krw: last.net_worth_krw,
+        }),
+      })
+    }
     return Promise.reject(new Error('unhandled'))
   })
 }
@@ -197,6 +228,7 @@ describe('DashboardPage', () => {
             id: 'l1',
             alias: '주담대',
             principal: '300000000',
+            balance: '250000000',
             interest_rate: '3.5',
             maturity_date: '2040-01-01',
             created_at: null,
@@ -213,6 +245,13 @@ describe('DashboardPage', () => {
             updated_at: null,
           },
         ],
+        // 대출·보증금이 순자산에 들어가도 평가 손익은 주식 평가액 기준이다.
+        '/v1/net-worth/summary': summary({
+          stock_krw: '1200000',
+          rental_deposit_krw: '180000000',
+          loan_krw: '250000000',
+          net_worth_krw: '-68800000',
+        }),
         '/v1/dividends/monthly-trend': [
           {
             month: `${year}-03`,
@@ -239,13 +278,93 @@ describe('DashboardPage', () => {
     expect(screen.getByText('▲ +25.00%')).toBeInTheDocument()
     expect(screen.getByText('$ 110')).toBeInTheDocument()
     expect(screen.getByText('▲ +10.00%')).toBeInTheDocument()
-    expect(screen.getByText('₩ 300.0M')).toBeInTheDocument()
+    // 부채 카드는 대출금액(3억)이 아니라 현재 잔액(2.5억)을 보여준다.
+    expect(screen.getByText('₩ 250.0M')).toBeInTheDocument()
     expect(screen.getByText('평균 금리 3.50% · 1건')).toBeInTheDocument()
     expect(screen.getByText('₩ 180.0M')).toBeInTheDocument()
     expect(screen.getByText("임대 · 만기 '99.08")).toBeInTheDocument()
     expect(
       screen.getByText(`${year} 배당 · 세후`).nextElementSibling,
     ).toHaveTextContent('12,345원')
+  })
+
+  it('HERO 순자산은 백엔드 순자산 합계이고 대출만큼 주식 평가액보다 작다', async () => {
+    respond([point({ net_worth_krw: '1200000' })], false, {
+      '/v1/net-worth/summary': summary({
+        stock_krw: '1200000',
+        housing_subscription_krw: '100000',
+        savings_krw: '50000',
+        rental_deposit_krw: '500000',
+        loan_krw: '850000',
+        net_worth_krw: '1000000',
+      }),
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('1,000,000')).toBeInTheDocument()
+    expect(screen.queryByText('1,200,000')).not.toBeInTheDocument()
+    expect(screen.getByTestId('net-worth-parts')).toHaveTextContent(
+      '주식 ₩ 1.2M + 청약·예적금 ₩ 150K + 보증금 ₩ 500K − 대출 ₩ 850K',
+    )
+  })
+
+  it('USD로 바꾸면 순자산과 구성 요소를 추이 마지막 날 환율로 환산한다', async () => {
+    respond([point({ usdkrw: '1400' })], false, {
+      '/v1/net-worth/summary': summary({
+        stock_krw: '1400000',
+        loan_krw: '420000',
+        net_worth_krw: '980000',
+      }),
+    })
+
+    renderPage()
+    await screen.findByText('980,000')
+
+    const [heroToggle] = screen.getAllByRole('button', { name: 'USD' })
+    await userEvent.click(heroToggle)
+
+    expect(screen.getByText('700')).toBeInTheDocument()
+    expect(screen.getByTestId('net-worth-parts')).toHaveTextContent(
+      '주식 $ 1.0K + 청약·예적금 $ 0 + 보증금 $ 0 − 대출 $ 300',
+    )
+  })
+
+  it('순자산 요약을 불러오지 못하면 HERO는 —로 두고 나머지는 보여준다', async () => {
+    mockedGet.mockImplementation((url: string) => {
+      if (url === '/v1/net-worth/trend') {
+        return Promise.resolve({ data: [point()] })
+      }
+      return Promise.reject(new Error('boom'))
+    })
+
+    renderPage()
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith({
+        message: '순자산을 불러오지 못했습니다',
+        type: 'error',
+      }),
+    )
+    // 추이와 KPI 카드는 그대로 그린다.
+    expect(await screen.findByTestId('trend-chart')).toBeInTheDocument()
+    expect(screen.getByText('₩ 1.0M')).toBeInTheDocument()
+    // 주식 평가액(1,140,000)을 순자산처럼 보여주지 않는다.
+    expect(screen.queryByText('1,140,000')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('net-worth-parts')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('NET WORTH · 순자산').nextElementSibling,
+    ).toHaveTextContent('—')
+  })
+
+  it('추이 차트에 최신일만 부채·보증금을 반영한다는 안내를 붙인다', async () => {
+    respond([point()])
+
+    renderPage()
+
+    expect(
+      await screen.findByText(/최신일만 부채·보증금 반영/),
+    ).toBeInTheDocument()
   })
 
   it('새로고침을 누르면 갱신을 요청하고 끝나면 추이를 다시 읽는다', async () => {
