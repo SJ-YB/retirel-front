@@ -53,8 +53,9 @@ export function unrealizedGain(value: number, principal: number): Change {
 }
 
 export interface DebtSummary {
+  // 현재 잔액(balance) 합계. 순자산에서 빼는 값과 같다.
   total: number
-  // 대출금액으로 가중한 평균 금리(연, %). 대출이 없으면 null.
+  // 현재 잔액으로 가중한 평균 금리(연, %). 남은 잔액이 없으면 null.
   weightedRatePct: number | null
 }
 
@@ -62,9 +63,9 @@ export function summarizeLoans(loans: LoanResponse[]): DebtSummary {
   let total = 0
   let weighted = 0
   for (const loan of loans) {
-    const principal = Number(loan.principal)
-    total += principal
-    weighted += principal * Number(loan.interest_rate)
+    const balance = Number(loan.balance)
+    total += balance
+    weighted += balance * Number(loan.interest_rate)
   }
   return { total, weightedRatePct: total > 0 ? weighted / total : null }
 }

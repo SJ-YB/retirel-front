@@ -21,16 +21,28 @@ function point(date: string, krw: string): NetWorthPointResponse {
     usdkrw: '1400',
     net_worth_krw: krw,
     net_worth_usd: '0',
+    housing_subscription_krw: '0',
+    savings_krw: '0',
+    rental_deposit_krw: '0',
+    loan_krw: '0',
+    total_net_worth_krw: krw,
+    total_net_worth_usd: '0',
     accounts: 1,
   }
 }
 
-function loan(principal: string, rate: string): LoanResponse {
+function loan(
+  balance: string,
+  rate: string,
+  principal = balance,
+): LoanResponse {
   return {
-    id: principal,
+    id: balance,
     alias: '대출',
     principal,
+    balance,
     interest_rate: rate,
+    started_on: null,
     maturity_date: '2030-01-01',
     created_at: null,
     updated_at: null,
@@ -42,6 +54,7 @@ function deposit(amount: string, maturity: string): RentalDepositResponse {
     id: maturity,
     alias: '보증금',
     amount,
+    started_on: null,
     maturity_date: maturity,
     created_at: null,
     updated_at: null,
@@ -95,10 +108,26 @@ describe('unrealizedGain', () => {
 })
 
 describe('summarizeLoans', () => {
-  it('대출금액 합계와 금액 가중 평균 금리', () => {
+  it('현재 잔액 합계와 잔액 가중 평균 금리', () => {
     const result = summarizeLoans([loan('300', '3'), loan('100', '5')])
     expect(result.total).toBe(400)
     expect(result.weightedRatePct).toBeCloseTo(3.5)
+  })
+
+  it('대출금액이 아니라 현재 잔액을 더한다', () => {
+    const result = summarizeLoans([
+      loan('100', '3', '300'),
+      loan('100', '5', '500'),
+    ])
+    expect(result.total).toBe(200)
+    expect(result.weightedRatePct).toBeCloseTo(4)
+  })
+
+  it('다 갚은 대출만 있으면 0원, 금리 null', () => {
+    expect(summarizeLoans([loan('0', '3', '300')])).toEqual({
+      total: 0,
+      weightedRatePct: null,
+    })
   })
 
   it('대출이 없으면 0원, 금리 null', () => {

@@ -14,11 +14,14 @@ import Icon from '../../components/ui/Icon'
 import LoanCard from './LoanCard'
 import LoanFormModal from './LoanFormModal'
 
+// 현재 잔액을 비워 두면 보내지 않아 백엔드가 대출금액으로 채운다.
 function toLoanRequest(values: LoanFormValues): LoanRequest {
   return {
     alias: values.alias.trim(),
     principal: String(values.principal),
+    ...(values.balance != null ? { balance: String(values.balance) } : {}),
     interest_rate: String(values.interest_rate),
+    started_on: values.started_on || null,
     maturity_date: values.maturity_date,
   }
 }

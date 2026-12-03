@@ -63,10 +63,23 @@ function RentalDepositCard({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(2, 1fr)',
+          gridTemplateColumns: `repeat(${deposit.started_on ? 3 : 2}, 1fr)`,
           gap: 8,
         }}
       >
+        {deposit.started_on && (
+          <div>
+            <div className="label-caps" style={{ fontSize: 9 }}>
+              시작일
+            </div>
+            <div
+              className="mono"
+              style={{ fontSize: 13, color: 'var(--text-2)' }}
+            >
+              {fmt.dateYmd(deposit.started_on)}
+            </div>
+          </div>
+        )}
         <div>
           <div className="label-caps" style={{ fontSize: 9 }}>
             만기일

@@ -8,6 +8,7 @@ import type {
   AllocationResponse,
   NetWorthPointResponse,
   NetWorthRefreshStatusResponse,
+  NetWorthSummaryResponse,
   PrincipalPointResponse,
 } from '../types/networth'
 import type { RentalDepositResponse } from '../types/rentalDeposit'
@@ -65,9 +66,14 @@ function startDateOf(range: RangeValue): string | null {
   return toIsoDate(from)
 }
 
-/** 한 점의 순자산을 표시 통화로 읽는다. */
-function netWorthOf(point: NetWorthPointResponse, ccy: Currency): number {
-  return Number(ccy === 'KRW' ? point.net_worth_krw : point.net_worth_usd)
+/**
+ * 한 점의 순자산(주식 평가액 + 청약·예적금 + 보증금 − 대출)을 표시 통화로 읽는다.
+ * 주식 평가액만의 값(net_worth_krw)은 평가 손익에만 쓴다.
+ */
+function totalNetWorthOf(point: NetWorthPointResponse, ccy: Currency): number {
+  return Number(
+    ccy === 'KRW' ? point.total_net_worth_krw : point.total_net_worth_usd,
+  )
 }
 
 /** 양수면 pos, 음수면 neg 색을 입힌다. 값이 없으면 색을 입히지 않는다. */
@@ -228,6 +234,28 @@ function DashboardPage() {
     fetchAllocation()
   }, [fetchAllocation])
 
+  // HERO 순자산(GET /v1/net-worth/summary). 주식 평가액에 청약·예적금·임대 보증금을
+  // 더하고 대출 잔액을 뺀 최신일 값으로, 추이 마지막 점의 total_net_worth_krw와
+  // 같다. 추이 구간과 무관하게 최신 값을 보이려고 따로 받는다. 실패하면 null로
+  // 두어 HERO가 '—'로 보이고 나머지 지표는 그대로 둔다.
+  const [summary, setSummary] = useState<NetWorthSummaryResponse | null>(null)
+
+  const fetchSummary = useCallback(async () => {
+    try {
+      const { data } = await apiClient.get<NetWorthSummaryResponse>(
+        '/v1/net-worth/summary',
+      )
+      setSummary(data ?? null)
+    } catch {
+      setSummary(null)
+      showToast({ message: '순자산을 불러오지 못했습니다', type: 'error' })
+    }
+  }, [showToast])
+
+  useEffect(() => {
+    fetchSummary()
+  }, [fetchSummary])
+
   const handleRefresh = async () => {
     try {
       const { data } = await apiClient.post<NetWorthRefreshStatusResponse>(
@@ -262,7 +290,7 @@ function DashboardPage() {
         if (cancelled) return
         if (!data.running || attempts >= POLL_LIMIT) {
           setRefreshing(false)
-          await Promise.all([fetchTrend(), fetchAllocation()])
+          await Promise.all([fetchTrend(), fetchAllocation(), fetchSummary()])
         }
       } catch {
         if (!cancelled) setRefreshing(false)
@@ -273,12 +301,9 @@ function DashboardPage() {
       cancelled = true
       clearInterval(timer)
     }
-  }, [refreshing, fetchTrend, fetchAllocation])
+  }, [refreshing, fetchTrend, fetchAllocation, fetchSummary])
 
   const latest = trend.length > 0 ? trend[trend.length - 1] : null
-  const heroValue = latest
-    ? Math.round(netWorthOf(latest, heroCcy)).toLocaleString('en-US')
-    : '—'
   // 환율은 평가에 실제로 쓴 값(그 날의 USD/KRW)을 보여준다. 평가된 순자산이
   // 없으면 비중 계산에 쓴 마지막 환율로 대신한다.
   const usdkrw = latest
@@ -287,8 +312,18 @@ function DashboardPage() {
       ? Number(allocation.usdkrw)
       : null
 
-  // 평가 손익: 같은 날의 증권 평가액(순자산)과 보유 주식 매수원가를 비교한다.
-  // 순자산은 증권 평가액만 담으므로 원금도 주식 매수금액만 쓴다.
+  // HERO 순자산. 백엔드는 원화로만 주므로 USD로 볼 때는 위 환율
+  // (추이 마지막 날의 USD/KRW)로 나눈다. 환율이 없으면 달러 값은 '—'다.
+  const toHeroCcy = (krw: string): number | null => {
+    if (heroCcy === 'KRW') return Number(krw)
+    return usdkrw ? Number(krw) / usdkrw : null
+  }
+  const heroNumber = summary ? toHeroCcy(summary.net_worth_krw) : null
+  const heroValue =
+    heroNumber != null ? Math.round(heroNumber).toLocaleString('en-US') : '—'
+
+  // 평가 손익: 같은 날의 증권 평가액(net_worth_krw, 대출·보증금·청약 제외)과 보유
+  // 주식 매수원가를 비교한다. 그래서 원금도 주식 매수금액만 쓴다.
   const latestDate = latest?.date ?? null
   const [stockPrincipal, setStockPrincipal] = useState<{
     date: string
@@ -344,7 +379,7 @@ function DashboardPage() {
     () =>
       trend.map((point) => ({
         date: point.date,
-        value: netWorthOf(point, chartCcy),
+        value: totalNetWorthOf(point, chartCcy),
       })),
     [trend, chartCcy],
   )
@@ -527,9 +562,11 @@ function DashboardPage() {
             footer={
               debt && (
                 <span className="muted">
-                  {debt.weightedRatePct != null
-                    ? `평균 금리 ${debt.weightedRatePct.toFixed(2)}% · ${loans?.length}건`
-                    : '등록된 대출 없음'}
+                  {!loans?.length
+                    ? '등록된 대출 없음'
+                    : debt.weightedRatePct != null
+                      ? `평균 금리 ${debt.weightedRatePct.toFixed(2)}% · ${loans.length}건`
+                      : `잔액 없음 · ${loans.length}건`}
                 </span>
               )
             }
