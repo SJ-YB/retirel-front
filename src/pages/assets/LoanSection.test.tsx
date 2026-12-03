@@ -44,6 +44,7 @@ function loan(overrides: Partial<LoanResponse> = {}): LoanResponse {
     principal: '300000000',
     balance: '300000000',
     interest_rate: '3.5',
+    started_on: null,
     maturity_date: '2046-09-01',
     created_at: '2026-09-26T10:00:00',
     updated_at: '2026-09-26T10:00:00',
@@ -82,6 +83,7 @@ async function fillLoanForm(
   values: Partial<
     Record<'alias' | 'principal' | 'balance' | 'interest_rate', string>
   > & {
+    started_on?: string
     maturity_date?: string
   },
 ) {
@@ -97,6 +99,11 @@ async function fillLoanForm(
     if (value === undefined) continue
     await user.clear(q.getByLabelText(labels[key]))
     await user.type(q.getByLabelText(labels[key]), value)
+  }
+  if (values.started_on !== undefined) {
+    fireEvent.change(q.getByLabelText('시작일'), {
+      target: { value: values.started_on },
+    })
   }
   if (values.maturity_date !== undefined) {
     fireEvent.change(q.getByLabelText('만기일'), {
@@ -151,6 +158,16 @@ describe('부채 탭', () => {
     ).toBeInTheDocument()
   })
 
+  it('시작일이 있으면 카드에 보여준다', async () => {
+    const user = userEvent.setup()
+    serve({ loans: [loan({ started_on: '2021-09-01' })] })
+
+    await openDebtsTab(user)
+
+    expect(await screen.findByText('시작일')).toBeInTheDocument()
+    expect(screen.getByText('2021 09 01')).toBeInTheDocument()
+  })
+
   it('대출이 없으면 안내한다', async () => {
     const user = userEvent.setup()
     serve({ loans: [] })
@@ -162,7 +179,7 @@ describe('부채 탭', () => {
     ).toBeInTheDocument()
   })
 
-  it('대출 폼에는 별칭·대출금액·현재 잔액·금리·만기일만 있다', async () => {
+  it('대출 폼에는 별칭·대출금액·현재 잔액·금리·시작일·만기일만 있다', async () => {
     const user = userEvent.setup()
     serve({ loans: [] })
 
@@ -178,6 +195,7 @@ describe('부채 탭', () => {
       '대출금액',
       '현재 잔액',
       '금리 (연, %)',
+      '시작일',
       '만기일',
     ])
   })
@@ -208,6 +226,7 @@ describe('부채 탭', () => {
         alias: '주택담보대출',
         principal: '300000000',
         interest_rate: '3.5',
+        started_on: null,
         maturity_date: '2046-09-01',
       }),
     )
@@ -245,11 +264,40 @@ describe('부채 탭', () => {
         principal: '300000000',
         balance: '250000000',
         interest_rate: '3.5',
+        started_on: null,
         maturity_date: '2046-09-01',
       }),
     )
     expect(await screen.findByText('-250,000,000원')).toBeInTheDocument()
   }, 15000)
+
+  it('시작일을 입력하면 started_on으로 보내고, 수정 시 채워져 있다', async () => {
+    const user = userEvent.setup()
+    const state = { loans: [loan({ started_on: '2021-09-01' })] }
+    serve(state)
+    mockedPut.mockImplementation(async () => {
+      state.loans = [loan({ started_on: '2022-03-15' })]
+      return { data: state.loans[0] }
+    })
+
+    await openDebtsTab(user)
+    await user.click(
+      await screen.findByRole('button', { name: '주택담보대출 수정' }),
+    )
+    const dialog = await findDialog('대출 수정')
+    expect(within(dialog).getByLabelText('시작일')).toHaveValue('2021-09-01')
+
+    await fillLoanForm(user, dialog, { started_on: '2022-03-15' })
+    await user.click(within(dialog).getByRole('button', { name: '수정' }))
+
+    await waitFor(() =>
+      expect(mockedPut).toHaveBeenCalledWith(
+        '/v1/loans/loan-1',
+        expect.objectContaining({ started_on: '2022-03-15' }),
+      ),
+    )
+    expect(await screen.findByText('2022 03 15')).toBeInTheDocument()
+  })
 
   it('대출 필수값이 비어 있으면 요청하지 않는다', async () => {
     const user = userEvent.setup()
@@ -293,6 +341,7 @@ describe('부채 탭', () => {
         principal: '300000000',
         balance: '200000000',
         interest_rate: '3.5',
+        started_on: null,
         maturity_date: '2046-09-01',
       }),
     )

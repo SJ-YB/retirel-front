@@ -12,16 +12,27 @@ export interface NetWorthPointResponse {
   // 이 날 환산에 쓴 USD/KRW 환율
   usdkrw: string
   // 전체를 그 날의 환율로 원화/달러 환산한 순자산
+  // 위 두 값은 주식 평가액만의 합이다(평가 손익·수익률에 쓴다).
   net_worth_krw: string
   net_worth_usd: string
+  // 그 날 반영된 청약·예적금 납입금, 임대 보증금, 대출 잔액(원). 대출은 양수로 오고
+  // 합계에서 뺀다. 대출·보증금은 시작일(없으면 등록일)부터 들어간다.
+  housing_subscription_krw: string
+  savings_krw: string
+  rental_deposit_krw: string
+  loan_krw: string
+  // 순자산 = 주식 평가액 + 청약 + 예적금 + 보증금 − 대출. 추이 차트가 그리는 값이다.
+  // 마지막 점의 원화 값은 /net-worth/summary 의 net_worth_krw 와 같다.
+  total_net_worth_krw: string
+  total_net_worth_usd: string
   // 이 날 자료가 있는 계좌 수(계좌가 중간에 늘면 여기서 드러난다)
   accounts: number
 }
 
 // 백엔드(GET /api/v1/net-worth/summary)의 최신일 순자산과 구성 요소. 모두 원화
 // Decimal 문자열이다. net_worth_krw = 주식 + 청약 + 예적금 + 임대 보증금 − 대출 잔액.
-// loan_krw는 양수로 오고 합계에서 뺀다. 추이(trend)의 점은 이 값과 달리 모두
-// 주식 평가액만 담는다.
+// loan_krw는 양수로 오고 합계에서 뺀다. 추이(trend) 마지막 점의
+// total_net_worth_krw와 같다.
 export interface NetWorthSummaryResponse {
   // 추이의 마지막 날(주식 평가 최신일). 평가가 없으면 오늘이고 주식은 0이다.
   date: string

@@ -44,6 +44,7 @@ function deposit(
     id: 'deposit-1',
     alias: '마포 전세',
     amount: '180000000',
+    started_on: null,
     maturity_date: '2027-08-31',
     created_at: '2026-09-28T10:00:00',
     updated_at: '2026-09-28T10:00:00',
@@ -79,7 +80,9 @@ function httpError(status: number): AxiosError {
 async function fillDepositForm(
   user: ReturnType<typeof userEvent.setup>,
   dialog: HTMLElement,
-  values: Partial<Record<'alias' | 'amount' | 'maturity_date', string>>,
+  values: Partial<
+    Record<'alias' | 'amount' | 'started_on' | 'maturity_date', string>
+  >,
 ) {
   const q = within(dialog)
   const labels = { alias: '별칭', amount: '보증금' } as const
@@ -88,6 +91,11 @@ async function fillDepositForm(
     if (value === undefined) continue
     await user.clear(q.getByLabelText(labels[key]))
     await user.type(q.getByLabelText(labels[key]), value)
+  }
+  if (values.started_on !== undefined) {
+    fireEvent.change(q.getByLabelText('시작일'), {
+      target: { value: values.started_on },
+    })
   }
   if (values.maturity_date !== undefined) {
     fireEvent.change(q.getByLabelText('만기일'), {
@@ -142,7 +150,7 @@ describe('임대 보증금 탭', () => {
     ).toBeInTheDocument()
   })
 
-  it('보증금 폼에는 별칭·보증금·만기일만 있다', async () => {
+  it('보증금 폼에는 별칭·보증금·시작일·만기일만 있다', async () => {
     const user = userEvent.setup()
     serve({ deposits: [] })
 
@@ -153,7 +161,7 @@ describe('임대 보증금 탭', () => {
     const labels = Array.from(
       dialog.querySelectorAll('.ant-form-item-label label'),
     ).map((el) => el.textContent)
-    expect(labels).toEqual(['별칭', '보증금', '만기일'])
+    expect(labels).toEqual(['별칭', '보증금', '시작일', '만기일'])
   })
 
   it('보증금 폼을 채워 등록하면 금액을 문자열로 보내고 목록을 갱신한다', async () => {
@@ -179,6 +187,7 @@ describe('임대 보증금 탭', () => {
       expect(mockedPost).toHaveBeenCalledWith('/v1/rental-deposits', {
         alias: '마포 전세',
         amount: '180000000',
+        started_on: null,
         maturity_date: '2027-08-31',
       }),
     )
@@ -188,6 +197,37 @@ describe('임대 보증금 탭', () => {
       type: 'success',
     })
   }, 15000) // 여러 필드를 타이핑하므로 전체 스위트와 함께 돌면 기본 5초를 넘길 수 있다.
+
+  it('시작일을 입력해 등록하면 started_on으로 보내고 카드에 보여준다', async () => {
+    const user = userEvent.setup()
+    const state = { deposits: [] as RentalDepositResponse[] }
+    serve(state)
+    mockedPost.mockImplementation(async () => {
+      state.deposits = [deposit({ started_on: '2025-09-01' })]
+      return { data: state.deposits[0] }
+    })
+
+    await openDepositsTab(user)
+    await user.click(await screen.findByRole('button', { name: /보증금 추가/ }))
+    const dialog = await findDialog('임대 보증금 등록')
+    await fillDepositForm(user, dialog, {
+      alias: '마포 전세',
+      amount: '180000000',
+      started_on: '2025-09-01',
+      maturity_date: '2027-08-31',
+    })
+    await user.click(within(dialog).getByRole('button', { name: '등록' }))
+
+    await waitFor(() =>
+      expect(mockedPost).toHaveBeenCalledWith('/v1/rental-deposits', {
+        alias: '마포 전세',
+        amount: '180000000',
+        started_on: '2025-09-01',
+        maturity_date: '2027-08-31',
+      }),
+    )
+    expect(await screen.findByText('2025 09 01')).toBeInTheDocument()
+  }, 15000)
 
   it('보증금 필수값이 비어 있으면 요청하지 않는다', async () => {
     const user = userEvent.setup()
@@ -226,6 +266,7 @@ describe('임대 보증금 탭', () => {
       expect(mockedPut).toHaveBeenCalledWith('/v1/rental-deposits/deposit-1', {
         alias: '마포 전세',
         amount: '200000000',
+        started_on: null,
         maturity_date: '2027-08-31',
       }),
     )

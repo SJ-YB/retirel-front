@@ -8,6 +8,9 @@ export interface LoanResponse {
   principal: string
   balance: string
   interest_rate: string
+  // 대출을 받은 날(YYYY-MM-DD). 순자산 추이에서 이 날부터 잔액을 뺀다. 없으면
+  // 백엔드가 등록한 날부터 반영한다.
+  started_on: string | null
   maturity_date: string
   created_at: string | null
   updated_at: string | null
@@ -20,6 +23,7 @@ export interface LoanRequest {
   principal: string
   balance?: string
   interest_rate: string
+  started_on: string | null
   maturity_date: string
 }
 
@@ -30,5 +34,7 @@ export interface LoanFormValues {
   principal: number
   balance?: number | null
   interest_rate: number
+  // 네이티브 date 입력 값. 비워 두면 빈 문자열이다.
+  started_on?: string
   maturity_date: string
 }

@@ -21,6 +21,7 @@ function toLoanRequest(values: LoanFormValues): LoanRequest {
     principal: String(values.principal),
     ...(values.balance != null ? { balance: String(values.balance) } : {}),
     interest_rate: String(values.interest_rate),
+    started_on: values.started_on || null,
     maturity_date: values.maturity_date,
   }
 }

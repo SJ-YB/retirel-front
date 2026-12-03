@@ -66,9 +66,14 @@ function startDateOf(range: RangeValue): string | null {
   return toIsoDate(from)
 }
 
-/** 한 점의 순자산을 표시 통화로 읽는다. */
-function netWorthOf(point: NetWorthPointResponse, ccy: Currency): number {
-  return Number(ccy === 'KRW' ? point.net_worth_krw : point.net_worth_usd)
+/**
+ * 한 점의 순자산(주식 평가액 + 청약·예적금 + 보증금 − 대출)을 표시 통화로 읽는다.
+ * 주식 평가액만의 값(net_worth_krw)은 평가 손익에만 쓴다.
+ */
+function totalNetWorthOf(point: NetWorthPointResponse, ccy: Currency): number {
+  return Number(
+    ccy === 'KRW' ? point.total_net_worth_krw : point.total_net_worth_usd,
+  )
 }
 
 /** 양수면 pos, 음수면 neg 색을 입힌다. 값이 없으면 색을 입히지 않는다. */
@@ -230,8 +235,9 @@ function DashboardPage() {
   }, [fetchAllocation])
 
   // HERO 순자산(GET /v1/net-worth/summary). 주식 평가액에 청약·예적금·임대 보증금을
-  // 더하고 대출 잔액을 뺀 최신일 값이다. 추이(trend)는 주식 평가액만 담으므로 따로
-  // 받는다. 실패하면 null로 두어 HERO가 '—'로 보이고 나머지 지표는 그대로 둔다.
+  // 더하고 대출 잔액을 뺀 최신일 값으로, 추이 마지막 점의 total_net_worth_krw와
+  // 같다. 추이 구간과 무관하게 최신 값을 보이려고 따로 받는다. 실패하면 null로
+  // 두어 HERO가 '—'로 보이고 나머지 지표는 그대로 둔다.
   const [summary, setSummary] = useState<NetWorthSummaryResponse | null>(null)
 
   const fetchSummary = useCallback(async () => {
@@ -306,7 +312,7 @@ function DashboardPage() {
       ? Number(allocation.usdkrw)
       : null
 
-  // HERO 순자산과 구성 요소. 백엔드는 원화로만 주므로 USD로 볼 때는 위 환율
+  // HERO 순자산. 백엔드는 원화로만 주므로 USD로 볼 때는 위 환율
   // (추이 마지막 날의 USD/KRW)로 나눈다. 환율이 없으면 달러 값은 '—'다.
   const toHeroCcy = (krw: string): number | null => {
     if (heroCcy === 'KRW') return Number(krw)
@@ -315,27 +321,9 @@ function DashboardPage() {
   const heroNumber = summary ? toHeroCcy(summary.net_worth_krw) : null
   const heroValue =
     heroNumber != null ? Math.round(heroNumber).toLocaleString('en-US') : '—'
-  const heroParts = summary
-    ? [
-        { label: '주식', krw: summary.stock_krw, sign: '' },
-        {
-          label: '청약·예적금',
-          krw: String(
-            Number(summary.housing_subscription_krw) +
-              Number(summary.savings_krw),
-          ),
-          sign: '+',
-        },
-        { label: '보증금', krw: summary.rental_deposit_krw, sign: '+' },
-        { label: '대출', krw: summary.loan_krw, sign: '−' },
-      ].map(({ label, krw, sign }) => {
-        const value = toHeroCcy(krw)
-        return `${sign ? sign + ' ' : ''}${label} ${value != null ? fmt.moneyShort(value, heroCcy) : '—'}`
-      })
-    : null
 
-  // 평가 손익: 같은 날의 증권 평가액(순자산)과 보유 주식 매수원가를 비교한다.
-  // 순자산은 증권 평가액만 담으므로 원금도 주식 매수금액만 쓴다.
+  // 평가 손익: 같은 날의 증권 평가액(net_worth_krw, 대출·보증금·청약 제외)과 보유
+  // 주식 매수원가를 비교한다. 그래서 원금도 주식 매수금액만 쓴다.
   const latestDate = latest?.date ?? null
   const [stockPrincipal, setStockPrincipal] = useState<{
     date: string
@@ -391,7 +379,7 @@ function DashboardPage() {
     () =>
       trend.map((point) => ({
         date: point.date,
-        value: netWorthOf(point, chartCcy),
+        value: totalNetWorthOf(point, chartCcy),
       })),
     [trend, chartCcy],
   )
@@ -507,20 +495,6 @@ function DashboardPage() {
                   {heroCcy === 'KRW' ? '원' : 'USD'}
                 </div>
               </div>
-              {heroParts && (
-                <div
-                  className="mono"
-                  data-testid="net-worth-parts"
-                  style={{
-                    marginTop: 10,
-                    fontSize: 12,
-                    color: 'var(--text-2)',
-                    wordBreak: 'keep-all',
-                  }}
-                >
-                  {heroParts.join(' ')}
-                </div>
-              )}
 
               <div
                 style={{
@@ -684,11 +658,6 @@ function DashboardPage() {
                   color="var(--accent)"
                   label={`순자산 (${chartCcy} 환산 · 그 날의 환율)`}
                 />
-                {/* 추이의 점은 주식 평가액이다. 부채·보증금·청약은 최신일 값만 있어
-                    HERO 순자산에만 들어간다. */}
-                <span style={{ color: 'var(--text-3)' }}>
-                  최신일만 부채·보증금 반영 · 차트는 주식 평가액
-                </span>
               </div>
               {change && (
                 <div className="mono" style={{ color: 'var(--text-2)' }}>

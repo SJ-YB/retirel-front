@@ -20,6 +20,8 @@ function toRentalDepositRequest(
   return {
     alias: values.alias.trim(),
     amount: String(values.amount),
+    // 비워 두면 null로 보내 백엔드가 등록한 날부터 반영한다.
+    started_on: values.started_on || null,
     maturity_date: values.maturity_date,
   }
 }

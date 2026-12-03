@@ -89,10 +89,23 @@ function LoanCard({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(2, 1fr)',
+          gridTemplateColumns: `repeat(${loan.started_on ? 3 : 2}, 1fr)`,
           gap: 8,
         }}
       >
+        {loan.started_on && (
+          <div>
+            <div className="label-caps" style={{ fontSize: 9 }}>
+              시작일
+            </div>
+            <div
+              className="mono"
+              style={{ fontSize: 13, color: 'var(--text-2)' }}
+            >
+              {fmt.dateYmd(loan.started_on)}
+            </div>
+          </div>
+        )}
         <div>
           <div className="label-caps" style={{ fontSize: 9 }}>
             만기일

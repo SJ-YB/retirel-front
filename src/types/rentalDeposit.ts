@@ -4,6 +4,9 @@ export interface RentalDepositResponse {
   id: string
   alias: string
   amount: string
+  // 보증금을 맡긴 날(YYYY-MM-DD). 순자산 추이에서 이 날부터 더한다. 없으면
+  // 백엔드가 등록한 날부터 반영한다.
+  started_on: string | null
   maturity_date: string
   created_at: string | null
   updated_at: string | null
@@ -14,6 +17,7 @@ export interface RentalDepositResponse {
 export interface RentalDepositRequest {
   alias: string
   amount: string
+  started_on: string | null
   maturity_date: string
 }
 
@@ -21,5 +25,7 @@ export interface RentalDepositRequest {
 export interface RentalDepositFormValues {
   alias: string
   amount: number
+  // 네이티브 date 입력 값. 비워 두면 빈 문자열이다.
+  started_on?: string
   maturity_date: string
 }

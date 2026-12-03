@@ -19,7 +19,8 @@ interface RentalDepositFormModalProps {
 /**
  * 임대 보증금 등록·수정 모달. 자산 화면 임대 보증금 탭에서 연다.
  *
- * 별칭·보증금·만기일만 받는다. 값 검증(보증금 양수)은 백엔드가 최종 판단하지만,
+ * 별칭·보증금·시작일·만기일만 받는다. 시작일을 비워 두면 등록한 날부터
+ * 순자산 추이에 반영된다. 값 검증(보증금 양수)은 백엔드가 최종 판단하지만,
  * 같은 규칙을 폼에도 걸어 명백한 오입력은 요청 전에 막는다.
  */
 function RentalDepositFormModal({
@@ -39,6 +40,7 @@ function RentalDepositFormModal({
       form.setFieldsValue({
         alias: deposit.alias,
         amount: Number(deposit.amount),
+        started_on: deposit.started_on ?? '',
         maturity_date: deposit.maturity_date,
       })
     } else if (open) {
@@ -135,6 +137,11 @@ function RentalDepositFormModal({
             parser={(value) => Number((value ?? '').replace(/,/g, ''))}
             addonAfter="원"
           />
+        </Form.Item>
+
+        <Form.Item name="started_on" label="시작일">
+          {/* 비워 두면 등록한 날부터 순자산 추이에 반영된다. */}
+          <Input type="date" />
         </Form.Item>
 
         <Form.Item

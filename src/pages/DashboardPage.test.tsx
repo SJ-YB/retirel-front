@@ -20,11 +20,17 @@ vi.mock('../stores', () => ({
 }))
 
 // recharts는 jsdom에서 0px 컨테이너 때문에 아무것도 그리지 않는다. 차트 자체는
-// 이 테스트의 관심사가 아니므로 전달받은 점 개수와 통화만 드러내는 스텁으로 바꾼다.
+// 이 테스트의 관심사가 아니므로 전달받은 점 개수·통화·값만 드러내는 스텁으로 바꾼다.
 vi.mock('../components/charts/TrendChart', () => ({
-  default: ({ points, currency }: { points: unknown[]; currency: string }) => (
+  default: ({
+    points,
+    currency,
+  }: {
+    points: { value: number }[]
+    currency: string
+  }) => (
     <div data-testid="trend-chart">
-      {points.length} points {currency}
+      {points.length} points {currency} [{points.map((p) => p.value).join(',')}]
     </div>
   ),
 }))
@@ -44,18 +50,29 @@ function renderPage() {
 }
 const mockedPost = vi.mocked(apiClient.post)
 
+// 추이 한 점. 순자산 합계(total_*)를 따로 주지 않으면 대출·보증금·청약이 없는
+// 것으로 보고 주식 평가액(net_worth_*)과 같게 둔다.
 function point(
   overrides: Partial<NetWorthPointResponse> = {},
 ): NetWorthPointResponse {
-  return {
+  const base = {
     date: '2026-09-13',
     krw_assets: '1000000',
     usd_assets: '100.00',
     usdkrw: '1400',
     net_worth_krw: '1140000',
     net_worth_usd: '814.29',
+    housing_subscription_krw: '0',
+    savings_krw: '0',
+    rental_deposit_krw: '0',
+    loan_krw: '0',
     accounts: 1,
     ...overrides,
+  }
+  return {
+    ...base,
+    total_net_worth_krw: overrides.total_net_worth_krw ?? base.net_worth_krw,
+    total_net_worth_usd: overrides.total_net_worth_usd ?? base.net_worth_usd,
   }
 }
 
@@ -97,7 +114,7 @@ function respond(
         data: summary({
           date: last.date,
           stock_krw: last.net_worth_krw,
-          net_worth_krw: last.net_worth_krw,
+          net_worth_krw: last.total_net_worth_krw,
         }),
       })
     }
@@ -138,20 +155,81 @@ describe('DashboardPage', () => {
     expect(screen.getByText('814')).toBeInTheDocument()
   })
 
-  it('추이 차트에 구간의 모든 점을 넘기고 구간 변동을 표시한다', async () => {
+  it('추이 차트는 날짜별 순자산 합계를 그리고 구간 변동도 합계로 낸다', async () => {
+    // 주식 평가액은 오르지만 대출을 반영한 순자산은 1,000,000 → 1,200,000.
     respond([
-      point({ date: '2026-09-11', net_worth_krw: '1000000' }),
-      point({ date: '2026-09-12', net_worth_krw: '1100000' }),
-      point({ date: '2026-09-13', net_worth_krw: '1200000' }),
+      point({
+        date: '2026-09-11',
+        net_worth_krw: '3000000',
+        loan_krw: '2000000',
+        total_net_worth_krw: '1000000',
+      }),
+      point({
+        date: '2026-09-12',
+        net_worth_krw: '3500000',
+        loan_krw: '2400000',
+        total_net_worth_krw: '1100000',
+      }),
+      point({
+        date: '2026-09-13',
+        net_worth_krw: '4000000',
+        loan_krw: '2800000',
+        total_net_worth_krw: '1200000',
+      }),
     ])
 
     renderPage()
 
     expect(await screen.findByTestId('trend-chart')).toHaveTextContent(
-      '3 points KRW',
+      '3 points KRW [1000000,1100000,1200000]',
     )
     expect(screen.getByText('+₩ 200K')).toBeInTheDocument()
     expect(screen.getByText('(+20.00%)')).toBeInTheDocument()
+  })
+
+  it('USD 차트는 total_net_worth_usd를 그린다', async () => {
+    respond([
+      point({ net_worth_usd: '2000.00', total_net_worth_usd: '500.00' }),
+    ])
+
+    renderPage()
+    await screen.findByTestId('trend-chart')
+
+    const usdToggles = screen.getAllByRole('button', { name: 'USD' })
+    await userEvent.click(usdToggles[usdToggles.length - 1])
+
+    expect(screen.getByTestId('trend-chart')).toHaveTextContent(
+      '1 points USD [500]',
+    )
+  })
+
+  it('추이 마지막 점과 HERO 순자산이 같다', async () => {
+    respond(
+      [
+        point({ date: '2026-09-12', total_net_worth_krw: '900000' }),
+        point({
+          date: '2026-09-13',
+          net_worth_krw: '1200000',
+          loan_krw: '200000',
+          total_net_worth_krw: '1000000',
+        }),
+      ],
+      false,
+      {
+        '/v1/net-worth/summary': summary({
+          stock_krw: '1200000',
+          loan_krw: '200000',
+          net_worth_krw: '1000000',
+        }),
+      },
+    )
+
+    renderPage()
+
+    expect(await screen.findByText('1,000,000')).toBeInTheDocument()
+    expect(screen.getByTestId('trend-chart')).toHaveTextContent(
+      '[900000,1000000]',
+    )
   })
 
   it('기본 구간(6M)의 시작일을 붙여 추이를 조회한다', async () => {
@@ -304,12 +382,9 @@ describe('DashboardPage', () => {
 
     expect(await screen.findByText('1,000,000')).toBeInTheDocument()
     expect(screen.queryByText('1,200,000')).not.toBeInTheDocument()
-    expect(screen.getByTestId('net-worth-parts')).toHaveTextContent(
-      '주식 ₩ 1.2M + 청약·예적금 ₩ 150K + 보증금 ₩ 500K − 대출 ₩ 850K',
-    )
   })
 
-  it('USD로 바꾸면 순자산과 구성 요소를 추이 마지막 날 환율로 환산한다', async () => {
+  it('USD로 바꾸면 HERO 순자산을 추이 마지막 날 환율로 환산한다', async () => {
     respond([point({ usdkrw: '1400' })], false, {
       '/v1/net-worth/summary': summary({
         stock_krw: '1400000',
@@ -325,9 +400,6 @@ describe('DashboardPage', () => {
     await userEvent.click(heroToggle)
 
     expect(screen.getByText('700')).toBeInTheDocument()
-    expect(screen.getByTestId('net-worth-parts')).toHaveTextContent(
-      '주식 $ 1.0K + 청약·예적금 $ 0 + 보증금 $ 0 − 대출 $ 300',
-    )
   })
 
   it('순자산 요약을 불러오지 못하면 HERO는 —로 두고 나머지는 보여준다', async () => {
@@ -351,20 +423,32 @@ describe('DashboardPage', () => {
     expect(screen.getByText('₩ 1.0M')).toBeInTheDocument()
     // 주식 평가액(1,140,000)을 순자산처럼 보여주지 않는다.
     expect(screen.queryByText('1,140,000')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('net-worth-parts')).not.toBeInTheDocument()
     expect(
       screen.getByText('NET WORTH · 순자산').nextElementSibling,
     ).toHaveTextContent('—')
   })
 
-  it('추이 차트에 최신일만 부채·보증금을 반영한다는 안내를 붙인다', async () => {
-    respond([point()])
+  it('순자산 구성 요소 줄과 주식 평가액 안내 문구를 보여주지 않는다', async () => {
+    respond([point()], false, {
+      '/v1/net-worth/summary': summary({
+        housing_subscription_krw: '100000',
+        rental_deposit_krw: '500000',
+        loan_krw: '300000',
+        net_worth_krw: '1440000',
+      }),
+    })
 
     renderPage()
+    await screen.findByText('1,440,000')
 
+    // HERO 카드에 구성 요소(주식·청약·보증금·대출) 줄이 없다.
+    const hero = screen.getByText('NET WORTH · 순자산').closest('.card')
+    expect(hero).not.toBeNull()
+    expect(hero).not.toHaveTextContent(/청약|보증금|대출|주식/)
     expect(
-      await screen.findByText(/최신일만 부채·보증금 반영/),
-    ).toBeInTheDocument()
+      screen.queryByText(/최신일만 부채·보증금 반영/),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/차트는 주식 평가액/)).not.toBeInTheDocument()
   })
 
   it('새로고침을 누르면 갱신을 요청하고 끝나면 추이를 다시 읽는다', async () => {

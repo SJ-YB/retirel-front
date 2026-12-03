@@ -21,6 +21,12 @@ function point(date: string, krw: string): NetWorthPointResponse {
     usdkrw: '1400',
     net_worth_krw: krw,
     net_worth_usd: '0',
+    housing_subscription_krw: '0',
+    savings_krw: '0',
+    rental_deposit_krw: '0',
+    loan_krw: '0',
+    total_net_worth_krw: krw,
+    total_net_worth_usd: '0',
     accounts: 1,
   }
 }
@@ -36,6 +42,7 @@ function loan(
     principal,
     balance,
     interest_rate: rate,
+    started_on: null,
     maturity_date: '2030-01-01',
     created_at: null,
     updated_at: null,
@@ -47,6 +54,7 @@ function deposit(amount: string, maturity: string): RentalDepositResponse {
     id: maturity,
     alias: '보증금',
     amount,
+    started_on: null,
     maturity_date: maturity,
     created_at: null,
     updated_at: null,
