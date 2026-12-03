@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fmt, toKrw, USD_KRW_FALLBACK } from './format'
+import { fmt } from './format'
 
 describe('fmt.krw', () => {
   it('prefixes ₩ and inserts thousand separators', () => {
@@ -107,19 +107,5 @@ describe('fmt.dayLabel', () => {
   it('renders weekday and Korean month-day label', () => {
     expect(fmt.dayLabel('2026-04-17')).toBe('Friday · 4월 17일')
     expect(fmt.dayLabel('2026-04-12')).toBe('Sunday · 4월 12일')
-  })
-})
-
-describe('toKrw', () => {
-  it('returns KRW balance unchanged', () => {
-    expect(toKrw(1_000_000, 'KRW')).toBe(1_000_000)
-  })
-
-  it('converts USD to KRW using fallback rate', () => {
-    expect(toKrw(100, 'USD')).toBeCloseTo(100 * USD_KRW_FALLBACK)
-  })
-
-  it('accepts custom rate override', () => {
-    expect(toKrw(100, 'USD', 1400)).toBe(140_000)
   })
 })

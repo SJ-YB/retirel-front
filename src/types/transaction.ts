@@ -31,6 +31,8 @@ export interface Transaction {
   name?: string
   quantity: number
   amount: number
+  // 거래일 USD/KRW 환율로 환산한 원화 금액(배당은 세후). 환율이 없으면 null.
+  amountKrw?: number | null
   fee: number
   tax: number
   memo: string
@@ -61,6 +63,9 @@ export interface TransactionApiResponse {
   type: string
   traded_at: string
   amount: MoneyApiResponse
+  // 거래일(없으면 그 이전 가장 가까운 날) USD/KRW 환율로 환산한 원화 금액(원 단위
+  // 반올림, 10진 문자열). 원화 거래는 금액 그대로. 환율이 전혀 없으면 null.
+  amount_krw: string | null
   ticker: string | null
   name: string | null
   quantity: string | null
