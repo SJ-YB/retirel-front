@@ -24,6 +24,13 @@ vi.mock('./AccountDepositSection', () => ({
   ),
 }))
 
+vi.mock('./AccountBridgeSection', () => ({
+  default: ({ bank, number }: { bank: string; number: string }) => (
+    <div>
+      bridge-section:{bank}:{number}
+    </div>
+  ),
+}))
 vi.mock('./PensionProfileSection', () => ({
   default: ({ bank, number }: { bank: string; number: string }) => (
     <div>
@@ -238,26 +245,30 @@ describe('AccountFormModal', () => {
     ['pension_savings', 'pension-profile-section:hantu:111'],
     ['irp', 'pension-profile-section:hantu:111'],
     ['isa', 'isa-profile-section:hantu:111'],
-  ] as const)('%s 계좌는 과세 정보 섹션을 보여준다', (type, expected) => {
-    const account = fromApiAccount({
-      number: '111',
-      owner: '남편',
-      bank: 'hantu',
-      nickname: '세제',
-      type,
-    })
-    render(
-      <AccountFormModal
-        open
-        account={account}
-        onClose={() => {}}
-        onSubmit={vi.fn()}
-        loading={false}
-      />,
-    )
+  ] as const)(
+    '%s 계좌는 브릿지 내역과 과세 정보 섹션을 보여준다',
+    (type, expected) => {
+      const account = fromApiAccount({
+        number: '111',
+        owner: '남편',
+        bank: 'hantu',
+        nickname: '세제',
+        type,
+      })
+      render(
+        <AccountFormModal
+          open
+          account={account}
+          onClose={() => {}}
+          onSubmit={vi.fn()}
+          loading={false}
+        />,
+      )
 
-    expect(screen.getByText(expected)).toBeInTheDocument()
-  })
+      expect(screen.getByText(expected)).toBeInTheDocument()
+      expect(screen.getByText('bridge-section:hantu:111')).toBeInTheDocument()
+    },
+  )
 
   it('증권 계좌에는 과세 정보 섹션이 없다', () => {
     const account = fromApiAccount({
@@ -278,5 +289,6 @@ describe('AccountFormModal', () => {
     )
 
     expect(screen.queryByText(/profile-section/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/bridge-section/)).not.toBeInTheDocument()
   })
 })

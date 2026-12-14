@@ -9,6 +9,7 @@ import type { IsaProfile } from '../../types/bridge'
 interface IsaProfileSectionProps {
   bank: string
   number: string
+  onSaved?: () => void
 }
 
 /**
@@ -17,7 +18,7 @@ interface IsaProfileSectionProps {
  * 납입원금은 언제든 비과세로 꺼낼 수 있고, 수익은 가입 3년이 지나야 비과세 한도
  * (일반 200만·서민형 400만 원)와 9.9% 분리과세를 받는다.
  */
-function IsaProfileSection({ bank, number }: IsaProfileSectionProps) {
+function IsaProfileSection({ bank, number, onSaved }: IsaProfileSectionProps) {
   const { showToast } = useUiStore()
   const [openedOn, setOpenedOn] = useState('')
   const [lowIncome, setLowIncome] = useState(false)
@@ -60,6 +61,7 @@ function IsaProfileSection({ bank, number }: IsaProfileSectionProps) {
       }
       await apiClient.put(url, payload)
       showToast({ message: 'ISA 과세 정보를 저장했습니다', type: 'success' })
+      onSaved?.()
     } catch {
       showToast({
         message: 'ISA 과세 정보를 저장하지 못했습니다',

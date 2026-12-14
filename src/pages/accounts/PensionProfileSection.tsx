@@ -19,15 +19,20 @@ import type { YearAmountRow } from '../../components/yearAmountRows'
 interface PensionProfileSectionProps {
   bank: string
   number: string
+  onSaved?: () => void
 }
 
 /**
  * 연금계좌(연금저축·IRP)의 납입 내역 입력 섹션.
  *
  * 세액공제는 사람 단위라(어느 계좌의 돈이 공제받았는지 정해지지 않는다) 계좌에는
- * 연도별 납입액만 적는다. 공제 내역은 대시보드의 브릿지 카드에서 소유자별로 넣는다.
+ * 연도별 납입액만 적는다. 공제 내역은 같은 모달의 브릿지 내역에서 소유자별로 넣는다.
  */
-function PensionProfileSection({ bank, number }: PensionProfileSectionProps) {
+function PensionProfileSection({
+  bank,
+  number,
+  onSaved,
+}: PensionProfileSectionProps) {
   const { showToast } = useUiStore()
   const [rows, setRows] = useState<YearAmountRow[]>([])
   const [priorWithdrawals, setPriorWithdrawals] = useState<number | null>(null)
@@ -89,6 +94,7 @@ function PensionProfileSection({ bank, number }: PensionProfileSectionProps) {
       const { data } = await apiClient.put<PensionProfileResponse>(url, payload)
       apply(data)
       showToast({ message: '연금 납입 내역을 저장했습니다', type: 'success' })
+      onSaved?.()
     } catch {
       showToast({
         message: '연금 납입 내역을 저장하지 못했습니다',
@@ -107,8 +113,7 @@ function PensionProfileSection({ bank, number }: PensionProfileSectionProps) {
       <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
         이 계좌에 연도별로 납입한 금액을 적어주세요(ISA 만기 이전금 포함).
         연말정산 간소화 자료나 증권사 납입증명서에서 확인할 수 있습니다.
-        세액공제 내역은 사람 단위라 대시보드 브릿지 카드에서 소유자별로
-        입력합니다.
+        세액공제 내역은 사람 단위라 위 브릿지 내역에서 소유자별로 입력합니다.
       </Typography.Paragraph>
 
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
