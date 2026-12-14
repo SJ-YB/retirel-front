@@ -1,11 +1,12 @@
 import {
   cleanup,
-  render,
+  render as rtlRender,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import BridgeSection from './BridgeSection'
@@ -104,13 +105,17 @@ function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
   }
 }
 
+function render(ui: ReactElement) {
+  return rtlRender(<MemoryRouter>{ui}</MemoryRouter>)
+}
+
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
 })
 
 describe('BridgeSection', () => {
-  it('세후 가용액, 남은 기간, 계좌별 내역을 보여준다', async () => {
+  it('홈에는 대표 숫자와 입력이 필요한 항목만 보여준다', async () => {
     mockedGet.mockResolvedValue({ data: bridge() })
 
     render(<BridgeSection isMobile={false} />)
@@ -125,22 +130,37 @@ describe('BridgeSection', () => {
     expect(screen.getByTestId('bridge-termination')).toHaveTextContent(
       '835,000원',
     )
-    const pension = screen.getByTestId('bridge-account-111')
+    // 계좌별·소유자별 상세는 계좌 상세로 옮겼다.
+    expect(screen.queryByTestId('bridge-account-111')).not.toBeInTheDocument()
     expect(
-      within(pension).getByText('세액공제분 + 운용수익 · 16.5%'),
-    ).toBeInTheDocument()
-    expect(screen.getByTestId('bridge-owner-최영범')).toHaveTextContent(
-      '비과세 원금 4,000,000원',
+      screen.queryByText('세액공제분 + 운용수익 · 16.5%'),
+    ).not.toBeInTheDocument()
+    const alerts = screen.getByTestId('bridge-alerts')
+    expect(alerts).toHaveTextContent('김시진 세액공제 내역 미입력')
+    expect(alerts).not.toHaveTextContent('최영범')
+    expect(alerts).toHaveTextContent('입력이 필요한 계좌 1개')
+    expect(screen.getByRole('link', { name: /계좌 상세에서/ })).toHaveAttribute(
+      'href',
+      '/accounts',
     )
-    expect(
-      within(screen.getByTestId('bridge-owner-김시진')).getByRole('button', {
-        name: '공제 내역 입력',
+  })
+
+  it('입력할 것이 없으면 경고를 보여주지 않는다', async () => {
+    const base = bridge()
+    mockedGet.mockResolvedValue({
+      data: bridge({
+        accounts: base.accounts.map((a) => ({
+          ...a,
+          warnings: a.warnings.filter((w) => w === 'termination_required'),
+        })),
+        owners: base.owners.map((o) => ({ ...o, deductions_entered: true })),
       }),
-    ).toBeInTheDocument()
-    const irp = screen.getByTestId('bridge-account-333')
-    expect(
-      within(irp).getByText(/해지해야 꺼낼 수 있습니다/),
-    ).toBeInTheDocument()
+    })
+
+    render(<BridgeSection isMobile />)
+
+    await screen.findByTestId('bridge-available')
+    expect(screen.queryByTestId('bridge-alerts')).not.toBeInTheDocument()
   })
 
   it('생년월일이 없으면 입력받고 저장 후 다시 읽는다', async () => {

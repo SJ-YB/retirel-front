@@ -1,22 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Input, Tooltip } from 'antd'
 import dayjs from 'dayjs'
+import { Link } from 'react-router-dom'
 
 import { apiClient } from '../../api'
 import { useUiStore } from '../../stores'
-import type {
-  AccountBridgeResponse,
-  BridgeResponse,
-  OwnerPoolResponse,
-} from '../../types/bridge'
+import type { BridgeResponse, BridgeWarning } from '../../types/bridge'
 import { fmt } from '../../utils/format'
-import {
-  KIND_LABELS,
-  SLICE_LABELS,
-  WARNING_LABELS,
-  formatTimeUntil,
-  timeUntil,
-} from './bridge'
+import { formatTimeUntil, timeUntil } from './bridge'
 import PensionDeductionModal from './PensionDeductionModal'
 
 interface BridgeSectionProps {
@@ -65,129 +56,21 @@ function BirthDateEditor({
   )
 }
 
-function OwnerPoolRow({
-  pool,
-  onEdit,
-}: {
-  pool: OwnerPoolResponse
-  onEdit: () => void
-}) {
-  return (
-    <div
-      data-testid={`bridge-owner-${pool.owner}`}
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap',
-        fontSize: 12,
-        color: 'var(--text-2)',
-      }}
-    >
-      <div>
-        <b style={{ color: 'var(--text)' }}>{pool.owner}</b> · 비과세 원금{' '}
-        <span className="mono" style={{ color: 'var(--text)' }}>
-          {fmt.won(Number(pool.pool))}
-        </span>{' '}
-        <span className="mono">
-          (납입 {fmt.won(Number(pool.total_contributed))} − 공제{' '}
-          {fmt.won(Number(pool.total_deducted))}
-          {Number(pool.prior_withdrawals) > 0 &&
-            ` − 인출 ${fmt.won(Number(pool.prior_withdrawals))}`}
-          )
-        </span>
-        {!pool.deductions_entered && (
-          <span style={{ color: 'var(--bad)', marginLeft: 6 }}>
-            공제 내역 미입력
-          </span>
-        )}
-      </div>
-      <Button size="small" onClick={onEdit}>
-        {pool.deductions_entered ? '공제 내역 수정' : '공제 내역 입력'}
-      </Button>
-    </div>
-  )
-}
-
-function AccountRow({ account }: { account: AccountBridgeResponse }) {
-  const name = account.nickname ?? account.number
-  return (
-    <div
-      data-testid={`bridge-account-${account.number}`}
-      style={{
-        border: '1px solid var(--border)',
-        borderRadius: 'var(--radius-sm)',
-        padding: '10px 12px',
-        opacity: account.available_now ? 1 : 0.75,
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          gap: 8,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ fontSize: 13 }}>
-          <span className="label-caps" style={{ marginRight: 6 }}>
-            {KIND_LABELS[account.kind]}
-          </span>
-          {name}
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div className="mono" style={{ fontSize: 15 }}>
-            {fmt.won(Number(account.net))}
-          </div>
-          <div className="mono muted" style={{ fontSize: 11 }}>
-            평가 {fmt.won(Number(account.valuation))} · 세금{' '}
-            {fmt.won(Number(account.tax))}
-          </div>
-        </div>
-      </div>
-      {account.slices.length > 0 && (
-        <div style={{ marginTop: 6, display: 'grid', gap: 2 }}>
-          {account.slices.map((s) => (
-            <div
-              key={s.kind}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: 11,
-                color: 'var(--text-2)',
-              }}
-            >
-              <span>{SLICE_LABELS[s.kind]}</span>
-              <span className="mono">
-                {fmt.won(Number(s.gross))}
-                {Number(s.tax) > 0 && ` − ${fmt.won(Number(s.tax))}`}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      {account.isa_maturity_date && (
-        <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
-          의무가입기간 만료 {fmt.dateYmd(account.isa_maturity_date)}
-        </div>
-      )}
-      {account.warnings.map((w) => (
-        <div
-          key={w}
-          style={{ fontSize: 11, marginTop: 4, color: 'var(--bad)' }}
-        >
-          ⚠ {WARNING_LABELS[w]}
-        </div>
-      ))}
-    </div>
-  )
-}
+// 사용자가 계좌 상세에서 채워야 정확해지는 경고. 해지 필요(termination_required)는
+// 입력으로 바뀌지 않는 성격이라 뺀다.
+const NEEDS_INPUT = new Set<BridgeWarning>([
+  'no_valuation',
+  'profile_missing',
+  'isa_opened_on_missing',
+])
 
 /**
  * 브릿지 가용 자금: 55세(연금 수령 가능) 전에 연금저축·ISA를 지금 꺼내면 세금을
  * 떼고 얼마가 남는지. 조기 은퇴(FIRE) 시점을 가늠하는 용도라 보수적으로 계산된
  * 값이다. IRP는 해지해야 꺼낼 수 있어 합계에서 빼고 참고로만 보여준다.
+ *
+ * 홈에는 대표 숫자만 둔다. 계좌별 세금 내역과 소유자별 비과세 원금은 계좌 탭의
+ * 계좌 상세(AccountBridgeSection)에서 본다.
  */
 function BridgeSection({ isMobile }: BridgeSectionProps) {
   const [bridge, setBridge] = useState<BridgeResponse | null>(null)
@@ -218,19 +101,27 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
     bridge?.pension_eligible_date != null
       ? timeUntil(bridge.pension_eligible_date, bridge.as_of)
       : null
-  const available = bridge?.accounts.filter((a) => a.available_now) ?? []
-  const terminationOnly = bridge?.accounts.filter((a) => !a.available_now) ?? []
+  const hasTerminationOnly =
+    bridge?.accounts.some((a) => !a.available_now) ?? false
+  const missingDeductions =
+    bridge?.owners.filter((o) => !o.deductions_entered) ?? []
+  const needsInput =
+    bridge?.accounts.filter((a) => a.warnings.some((w) => NEEDS_INPUT.has(w)))
+      .length ?? 0
 
   return (
-    <div className="card" style={{ padding: 20 }} aria-label="브릿지 가용 자금">
+    <div
+      className="card"
+      style={{ padding: isMobile ? 16 : 20 }}
+      aria-label="브릿지 가용 자금"
+    >
       <div
         style={{
           display: 'flex',
+          flexDirection: isMobile ? 'column' : 'row',
           justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: 14,
-          flexWrap: 'wrap',
-          gap: 10,
+          alignItems: isMobile ? 'stretch' : 'flex-start',
+          gap: isMobile ? 8 : 16,
         }}
       >
         <div>
@@ -242,19 +133,19 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
           </div>
         </div>
         {bridge && (
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: isMobile ? 'left' : 'right', minWidth: 0 }}>
             <Tooltip title="연금저축·ISA를 오늘 모두 인출(해지)할 때 세금을 뗀 금액">
-              <div className="label-caps" style={{ marginBottom: 4 }}>
-                세후 가용액
+              <div
+                className="serif num"
+                style={{
+                  fontSize: isMobile ? 'clamp(22px, 8vw, 28px)' : 28,
+                  lineHeight: 1.2,
+                }}
+                data-testid="bridge-available"
+              >
+                {fmt.won(Number(bridge.available_net))}
               </div>
             </Tooltip>
-            <div
-              className="serif num"
-              style={{ fontSize: 26 }}
-              data-testid="bridge-available"
-            >
-              {fmt.won(Number(bridge.available_net))}
-            </div>
             <div
               className="mono"
               style={{ fontSize: 11, color: 'var(--text-2)' }}
@@ -269,28 +160,32 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
       {bridge && (
         <div
           style={{
-            display: 'flex',
-            gap: isMobile ? 12 : 32,
-            flexWrap: 'wrap',
-            marginBottom: 14,
+            display: 'grid',
+            gridTemplateColumns:
+              isMobile || !hasTerminationOnly ? '1fr' : 'auto auto',
+            justifyContent: 'start',
+            columnGap: 32,
+            rowGap: 12,
+            marginTop: 14,
             fontSize: 13,
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div className="label-caps" style={{ marginBottom: 4 }}>
               연금 수령 가능일 (만 {bridge.pension_age}세)
             </div>
             {bridge.pension_eligible_date && !editingBirth ? (
-              <div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 6px' }}>
                 <span className="mono">
                   {fmt.dateYmd(bridge.pension_eligible_date)}
-                </span>{' '}
+                </span>
                 <span className="muted" data-testid="bridge-remaining">
                   · {formatTimeUntil(remaining)} 남음
-                </span>{' '}
+                </span>
                 <Button
                   type="link"
                   size="small"
+                  style={{ padding: 0, height: 'auto' }}
                   onClick={() => setEditingBirth(true)}
                 >
                   생년월일 수정
@@ -306,10 +201,10 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
               />
             )}
           </div>
-          {terminationOnly.length > 0 && (
+          {hasTerminationOnly && (
             <div>
               <div className="label-caps" style={{ marginBottom: 4 }}>
-                IRP 해지 시 (참고 · 합계 제외)
+                IRP 해지 시 · 합계 제외
               </div>
               <div className="mono" data-testid="bridge-termination">
                 {fmt.won(Number(bridge.termination_only_net))}
@@ -319,46 +214,49 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
         </div>
       )}
 
-      {bridge && bridge.owners.length > 0 && (
+      {bridge && (missingDeductions.length > 0 || needsInput > 0) && (
         <div
+          data-testid="bridge-alerts"
           style={{
             display: 'grid',
             gap: 6,
-            marginBottom: 12,
-            padding: '10px 12px',
-            border: '1px dashed var(--border)',
-            borderRadius: 'var(--radius-sm)',
+            marginTop: 14,
+            fontSize: 12,
+            color: 'var(--bad)',
           }}
         >
-          <div className="label-caps">
-            연금계좌 비과세 원금 · 사람 단위 (납입 − 세액공제)
-          </div>
-          {bridge.owners.map((pool) => (
-            <OwnerPoolRow
-              key={pool.owner}
-              pool={pool}
-              onEdit={() => setDeductionOwner(pool.owner)}
-            />
+          {missingDeductions.map((o) => (
+            <div
+              key={o.owner}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>⚠ {o.owner} 세액공제 내역 미입력</span>
+              <Button size="small" onClick={() => setDeductionOwner(o.owner)}>
+                입력
+              </Button>
+            </div>
           ))}
+          {needsInput > 0 && (
+            <div>⚠ 납입·과세 정보 입력이 필요한 계좌 {needsInput}개</div>
+          )}
         </div>
       )}
 
       {bridge && bridge.accounts.length > 0 && (
-        <div
-          className="grid"
-          style={{
-            gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, 1fr)',
-            gap: isMobile ? 8 : 12,
-          }}
-        >
-          {[...available, ...terminationOnly].map((a) => (
-            <AccountRow key={`${a.bank}-${a.number}`} account={a} />
-          ))}
+        <div style={{ marginTop: 14, fontSize: 12 }}>
+          <Link to="/accounts" style={{ color: 'var(--accent-hi)' }}>
+            계좌별 세금 내역은 계좌 탭의 계좌 상세에서 →
+          </Link>
         </div>
       )}
 
       {!bridge && (
-        <div className="muted" style={{ fontSize: 13 }}>
+        <div className="muted" style={{ fontSize: 13, marginTop: 14 }}>
           {loading
             ? '불러오는 중…'
             : failed
@@ -367,15 +265,9 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
         </div>
       )}
       {bridge && bridge.accounts.length === 0 && (
-        <div className="muted" style={{ fontSize: 13 }}>
+        <div className="muted" style={{ fontSize: 13, marginTop: 14 }}>
           연금저축·IRP·ISA 계좌가 없습니다. 계좌 화면에서 계좌 유형을
           지정하세요.
-        </div>
-      )}
-      {bridge && bridge.accounts.length > 0 && (
-        <div className="muted" style={{ fontSize: 11, marginTop: 12 }}>
-          평가액은 최신 주식 평가액이며 예수금은 포함하지 않습니다. 세율은 현행
-          세법 기준 근사값입니다.
         </div>
       )}
       <PensionDeductionModal

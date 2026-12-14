@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Divider, Form, Input, Modal, Popconfirm, Select } from 'antd'
 
 import type { Account, Bank, CreateAccountRequest } from '../../types/account'
@@ -9,6 +9,7 @@ import {
   isLinkedBank,
   toApiAccountType,
 } from '../../utils/account'
+import AccountBridgeSection from './AccountBridgeSection'
 import AccountCredentialSection from './AccountCredentialSection'
 import AccountDepositSection from './AccountDepositSection'
 import IsaProfileSection from './IsaProfileSection'
@@ -37,6 +38,9 @@ function AccountFormModal({
 }: AccountFormModalProps) {
   const [form] = Form.useForm<CreateAccountRequest>()
   const isEdit = !!account
+  // 납입·과세 정보를 저장하면 브릿지 내역을 다시 계산해 보여준다.
+  const [bridgeKey, setBridgeKey] = useState(0)
+  const refreshBridge = () => setBridgeKey((k) => k + 1)
 
   useEffect(() => {
     if (open && account) {
@@ -181,20 +185,37 @@ function AccountFormModal({
             <AccountDepositSection {...apiIdentity(account)} />
           </>
         ))}
-      {/* 세제 혜택 계좌는 55세 전 인출 세금 계산에 쓸 과세 정보를 받는다.
+      {/* 세제 혜택 계좌는 55세 전에 지금 꺼낼 때의 세후 내역(브릿지)을 보여주고,
+          그 계산에 쓸 과세 정보를 받는다.
           저장된 유형 기준이라, 유형을 바꿨다면 저장 후 다시 열어야 보인다. */}
       {isEdit &&
         account &&
         (account.type === '연금저축' || account.type === '퇴직연금(IRP)') && (
           <>
             <Divider />
-            <PensionProfileSection {...apiIdentity(account)} />
+            <AccountBridgeSection
+              {...apiIdentity(account)}
+              refreshKey={bridgeKey}
+            />
+            <Divider />
+            <PensionProfileSection
+              {...apiIdentity(account)}
+              onSaved={refreshBridge}
+            />
           </>
         )}
       {isEdit && account && account.type === 'ISA' && (
         <>
           <Divider />
-          <IsaProfileSection {...apiIdentity(account)} />
+          <AccountBridgeSection
+            {...apiIdentity(account)}
+            refreshKey={bridgeKey}
+          />
+          <Divider />
+          <IsaProfileSection
+            {...apiIdentity(account)}
+            onSaved={refreshBridge}
+          />
         </>
       )}
     </Modal>
