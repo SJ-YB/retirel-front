@@ -421,7 +421,9 @@ function AssetsPage() {
     () =>
       [...holdings].sort((a, b) => {
         if (sort === '수량') return Number(b.quantity) - Number(a.quantity)
-        return (a.name ?? a.ticker).localeCompare(b.name ?? b.ticker)
+        // 로케일을 정하지 않으면 브라우저 언어에 따라 한글과 영문의 앞뒤가
+        // 바뀐다. 한국어 사용자 기준(가나다 다음 ABC)으로 고정한다.
+        return (a.name ?? a.ticker).localeCompare(b.name ?? b.ticker, 'ko')
       }),
     [holdings, sort],
   )
