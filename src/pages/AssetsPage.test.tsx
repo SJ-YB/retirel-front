@@ -223,8 +223,10 @@ describe('AssetsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '종목명' }))
 
+    // 한국어 순서라 한글 종목명이 영문보다 앞선다(실행 환경의 로케일과 무관).
     const sorted = within(holdingsTable()).getAllByRole('row')
-    expect(within(sorted[1]).getByText('Apple')).toBeInTheDocument()
+    expect(within(sorted[1]).getByText('삼성전자')).toBeInTheDocument()
+    expect(within(sorted[2]).getByText('Apple')).toBeInTheDocument()
   })
 
   it('집계된 종목이 없으면 집계를 안내한다', async () => {
