@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Segmented } from 'antd'
 
 import { apiClient } from '../../api'
+import BridgePathBars from '../../components/charts/BridgePathBars'
 import type { BridgeResponse } from '../../types/bridge'
 import type { MonthlyDividendResponse } from '../../types/dividend'
 import type { NetWorthSummaryResponse } from '../../types/networth'
@@ -9,14 +10,19 @@ import { fmt } from '../../utils/format'
 import { timeUntil } from './bridge'
 import { summarize, toMonthlyPoint } from './dividendTrend'
 import {
+  DEFAULT_REAL_RETURN,
   DEFAULT_WITHDRAWAL_RATE,
+  REAL_RETURNS,
   WITHDRAWAL_RATES,
   formatManwon,
   lockedPensionValue,
+  planBridgePath,
   planWithdrawal,
+  splitByDividends,
   withdrawalBase,
+  yearsUntilDepleted,
 } from './withdrawal'
-import type { WithdrawalPlan } from './withdrawal'
+import type { BridgePathPlan, WithdrawalPlan } from './withdrawal'
 
 interface WithdrawalSectionProps {
   isMobile: boolean
@@ -79,15 +85,127 @@ function PlanPanel({
   )
 }
 
+function formatYears(years: number): string {
+  const months = Math.floor(years * 12)
+  const y = Math.floor(months / 12)
+  const m = months % 12
+  if (y === 0) return `${m}개월`
+  return m === 0 ? `${y}년` : `${y}년 ${m}개월`
+}
+
+function BridgePathPanel({
+  plan,
+  bridgeAssets,
+  pension,
+  years,
+  annualDividends,
+  simpleMonthly,
+  returnPct,
+  age,
+  pensionAge,
+}: {
+  plan: BridgePathPlan
+  bridgeAssets: number
+  pension: number
+  years: number
+  annualDividends: number
+  // 기준 자산 × 인출률로 계산한 월 생활비(브릿지 구간을 보지 않은 값)
+  simpleMonthly: number
+  returnPct: number
+  age: number | null
+  pensionAge: number
+}) {
+  const split = splitByDividends(plan.monthly, annualDividends)
+  const depleted = yearsUntilDepleted(
+    bridgeAssets,
+    simpleMonthly * 12,
+    returnPct,
+  )
+  const last = plan.path.length - 1
+  const points = plan.path.map((p, i) => ({
+    label:
+      i === last ? `${pensionAge}세` : age != null ? `${age + i}세` : `+${i}년`,
+    bridge: p.bridge,
+    pension: p.pension,
+  }))
+
+  return (
+    <div
+      data-testid="withdrawal-path"
+      style={{
+        minWidth: 0,
+        padding: '12px 14px',
+        border: '1px solid var(--border)',
+        borderRadius: 'var(--radius-sm)',
+        display: 'grid',
+        gap: 8,
+      }}
+    >
+      <div>
+        <div className="label-caps" style={{ marginBottom: 6 }}>
+          {pensionAge}세 전후 같은 생활비 · 연금 수령까지 {formatYears(years)}
+        </div>
+        <div
+          className="serif num"
+          style={{ fontSize: 26, lineHeight: 1.2 }}
+          data-testid="withdrawal-path-monthly"
+        >
+          월 {formatManwon(plan.monthly)}
+        </div>
+        <div style={{ fontSize: 12, marginTop: 4 }}>
+          배당 {formatManwon(split.fromDividends)} + 매도{' '}
+          {formatManwon(split.fromSales)}
+        </div>
+        {split.reinvested > 0 && (
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+            쓰고 남는 배당 월 {formatManwon(split.reinvested)}은 재투자
+          </div>
+        )}
+      </div>
+
+      <div
+        data-testid="withdrawal-path-limit"
+        style={{
+          fontSize: 12,
+          color: plan.limitedBy === 'bridge' ? 'var(--bad)' : 'var(--text-2)',
+        }}
+      >
+        {plan.limitedBy === 'bridge'
+          ? `${pensionAge}세 전 자금이 병목입니다. ${pensionAge}세 이후만 보면 월 ${formatManwon(plan.totalCap / 12)}까지 쓸 수 있습니다.`
+          : `${pensionAge}세 전 자금은 버팁니다. 연금 수령 때 ${fmt.won(plan.bridgeLeft)}이 남습니다.`}
+      </div>
+      {depleted != null && depleted < years && (
+        <div
+          data-testid="withdrawal-path-depletion"
+          style={{ fontSize: 12, color: 'var(--bad)' }}
+        >
+          기준 자산 × 인출률대로 월 {formatManwon(simpleMonthly)}씩 쓰면{' '}
+          {pensionAge}세 전 자금이 {formatYears(depleted)} 뒤 바닥납니다.
+        </div>
+      )}
+
+      <BridgePathBars points={points} />
+
+      <div className="mono muted" style={{ fontSize: 11 }}>
+        {pensionAge}세 전 자금 {fmt.won(bridgeAssets)} · 연금 몫{' '}
+        {fmt.won(pension)} → 연금 수령 때 전체 {fmt.won(plan.wealthAtPension)}
+      </div>
+    </div>
+  )
+}
+
 /**
  * 인출률 규칙(기본 4%)으로 자산을 꺼내 쓸 때의 한 달 생활비.
  *
  * 기준 자산은 주식 평가액 + 예적금 − 대출 잔액이다(청약·보증금 제외). 배당은
  * 인출액에 더하지 않고 그 안에서 먼저 쓴다. 연금계좌에서 꺼낼 때 세금을 내야
- * 하는 몫은 55세 이후 연금으로 받으므로, 55세 전과 이후를 나눠 보여준다.
+ * 하는 몫은 55세 이후 연금으로 받으므로, 연금 수령 전에는 나머지 자산으로만
+ * 버텨야 한다. 그래서 연금 수령 시점까지를 연도별로 따져(planBridgePath) 55세
+ * 전후로 똑같이 쓸 수 있는 생활비를 구한다.
  */
 function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
   const [rate, setRate] = useState<number>(DEFAULT_WITHDRAWAL_RATE)
+  const [realReturn, setRealReturn] = useState<number>(DEFAULT_REAL_RETURN)
   const [bridge, setBridge] = useState<BridgeResponse | null>(null)
   const [bridgeFailed, setBridgeFailed] = useState(false)
   const [dividends, setDividends] = useState<Dividends | null>(null)
@@ -125,13 +243,14 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
 
   const annualDividends = dividends?.last12 ?? 0
   const base = summary ? withdrawalBase(summary) : null
-  // 이미 연금을 받을 수 있는 나이면 나누지 않는다.
-  const beforePension =
-    bridge != null &&
-    (bridge.pension_eligible_date == null ||
-      timeUntil(bridge.pension_eligible_date, bridge.as_of) != null)
+  // 연금 수령까지 남은 기간. 생년월일이 없거나 이미 지났으면 null이다.
+  const untilPension =
+    bridge?.pension_eligible_date != null
+      ? timeUntil(bridge.pension_eligible_date, bridge.as_of)
+      : null
+  const years = untilPension ? untilPension.years + untilPension.months / 12 : 0
   const locked = bridge ? lockedPensionValue(bridge.accounts) : 0
-  const split = beforePension && locked > 0
+  const split = untilPension != null && locked > 0
 
   let body
   if (base == null) {
@@ -141,30 +260,19 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
       </div>
     )
   } else if (split && bridge) {
-    const until = bridge.pension_eligible_date
-      ? ` · ${bridge.pension_eligible_date.slice(0, 7).replace('-', '.')}까지`
-      : ''
+    const bridgeAssets = base - locked
     body = (
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))',
-          gap: isMobile ? 10 : 16,
-        }}
-      >
-        <PlanPanel
-          testId="withdrawal-before"
-          title={`만 ${bridge.pension_age}세 전${until}`}
-          plan={planWithdrawal(base - locked, annualDividends, rate)}
-          baseNote={`55세 이후 연금 몫 ${fmt.won(locked)} 제외`}
-        />
-        <PlanPanel
-          testId="withdrawal-after"
-          title={`만 ${bridge.pension_age}세 이후`}
-          plan={planWithdrawal(base, annualDividends, rate)}
-          baseNote="연금계좌 포함"
-        />
-      </div>
+      <BridgePathPanel
+        plan={planBridgePath(bridgeAssets, locked, years, rate, realReturn)}
+        bridgeAssets={bridgeAssets}
+        pension={locked}
+        years={years}
+        annualDividends={annualDividends}
+        simpleMonthly={planWithdrawal(base, 0, rate).monthly}
+        returnPct={realReturn}
+        age={bridge.age}
+        pensionAge={bridge.pension_age}
+      />
     )
   } else {
     body = (
@@ -175,7 +283,9 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
         baseNote={
           bridgeFailed
             ? '연금계좌를 불러오지 못해 55세 전후를 나누지 않았습니다'
-            : '연금계좌 포함'
+            : bridge?.pension_eligible_date == null
+              ? '생년월일을 입력하면 55세 전후를 나눠 계산합니다'
+              : '연금계좌 포함'
         }
       />
     )
@@ -205,17 +315,38 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
             SAFE WITHDRAWAL · 연 {rate}% 꺼내 쓸 때 월 생활비
           </div>
         </div>
-        <Segmented
-          aria-label="인출률"
-          size="small"
-          block={isMobile}
-          value={rate}
-          onChange={(v) => setRate(Number(v))}
-          options={WITHDRAWAL_RATES.map((r) => ({
-            label: `${r}%`,
-            value: r,
-          }))}
-        />
+        <div
+          style={{
+            display: 'grid',
+            gap: 6,
+            justifyItems: isMobile ? 'stretch' : 'end',
+          }}
+        >
+          <Segmented
+            aria-label="인출률"
+            size="small"
+            block={isMobile}
+            value={rate}
+            onChange={(v) => setRate(Number(v))}
+            options={WITHDRAWAL_RATES.map((r) => ({
+              label: `${r}%`,
+              value: r,
+            }))}
+          />
+          {split && (
+            <Segmented
+              aria-label="실질 수익률"
+              size="small"
+              block={isMobile}
+              value={realReturn}
+              onChange={(v) => setRealReturn(Number(v))}
+              options={REAL_RETURNS.map((r) => ({
+                label: `수익 ${r}%`,
+                value: r,
+              }))}
+            />
+          )}
+        </div>
       </div>
 
       {body}
@@ -237,6 +368,13 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
                   : ''
               }을 인출액 안에서 먼저 씁니다. 계좌를 나누지 않고 합친 값입니다.`}
         </div>
+        {split && (
+          <div>
+            연금 수령 전에는 연금 몫을 뺀 자산에서만 꺼내 쓰고, 연금 몫은 손대지
+            않고 불어난다고 봅니다. 수익률은 물가를 뺀 실질 수익률이며 매년
+            같다고 가정합니다.
+          </div>
+        )}
         <div>
           매도 몫은 세전이며 해외 주식 양도세와 55세 이후 연금소득세는 반영하지
           않았습니다.

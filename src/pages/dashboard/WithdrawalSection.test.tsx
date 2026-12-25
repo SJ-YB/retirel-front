@@ -98,43 +98,74 @@ afterEach(() => {
 })
 
 describe('WithdrawalSection', () => {
-  it('55세 전에는 연금 몫을 빼고, 배당을 인출액 안에서 먼저 쓴다', async () => {
+  it('연금 수령까지 연도별로 따져 55세 전후 같은 생활비를 보여준다', async () => {
     respond()
 
     render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
 
-    // 55세 전: (12억 − 3억) × 4% ÷ 12 = 300만 원, 배당 100 + 매도 200
-    const before = await screen.findByTestId('withdrawal-before')
-    expect(
-      await screen.findByText('배당 100만 원 + 매도 200만 원'),
-    ).toBeInTheDocument()
-    expect(before).toHaveTextContent('월 300만 원')
-    expect(before).toHaveTextContent('55세 이후 연금 몫 300,000,000원 제외')
-    expect(before).toHaveTextContent('2045.06까지')
-    // 55세 이후: 12억 × 4% ÷ 12 = 400만 원
-    expect(screen.getByTestId('withdrawal-after-monthly')).toHaveTextContent(
-      '월 400만 원',
+    // 55세 전 자금 9억, 연금 몫 3억, 18년 6개월, 인출률 4%, 실질 수익 3%
+    const path = await screen.findByTestId('withdrawal-path')
+    expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
+      '월 351만 원',
     )
+    expect(
+      await screen.findByText('배당 100만 원 + 매도 251만 원'),
+    ).toBeInTheDocument()
+    expect(path).toHaveTextContent('연금 수령까지 18년 6개월')
+    expect(screen.getByTestId('withdrawal-path-limit')).toHaveTextContent(
+      '55세 전 자금은 버팁니다. 연금 수령 때 533,921,066원이 남습니다.',
+    )
+    // 9억은 월 400만 원씩 써도 28년을 버티므로 바닥 경고가 없다.
+    expect(
+      screen.queryByTestId('withdrawal-path-depletion'),
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId('bridge-path-chart')).toBeInTheDocument()
     expect(screen.getByTestId('withdrawal-dividend-note')).toHaveTextContent(
       '12,000,000원',
     )
   })
 
-  it('인출률을 바꾸면 다시 계산한다', async () => {
+  it('인출률과 수익률을 바꾸면 다시 계산한다', async () => {
     respond()
 
     render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
-    await screen.findByTestId('withdrawal-before')
+    await screen.findByTestId('withdrawal-path')
 
+    // 인출률 = 수익률 = 3%면 12억 × 3% ÷ 12 = 300만 원
     await userEvent.click(screen.getByText('3%'))
-
-    // 12억 × 3% ÷ 12 = 300만 원
-    expect(screen.getByTestId('withdrawal-after-monthly')).toHaveTextContent(
+    expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
       '월 300만 원',
+    )
+
+    await userEvent.click(screen.getByText('4%'))
+    await userEvent.click(screen.getByText('수익 2%'))
+    expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
+      '월 306만 원',
     )
   })
 
-  it('배당이 인출액보다 많으면 남는 배당을 재투자로 보여준다', async () => {
+  it('55세 전 자금이 적으면 병목과 바닥나는 시점을 알린다', async () => {
+    respond({
+      ...BRIDGE,
+      accounts: [account('pension_savings', '1000000000', '1000000000')],
+    })
+
+    render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
+
+    // 55세 전 자금 2억, 연금 몫 10억
+    const limit = await screen.findByTestId('withdrawal-path-limit')
+    expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
+      '월 119만 원',
+    )
+    expect(limit).toHaveTextContent(
+      '55세 전 자금이 병목입니다. 55세 이후만 보면 월 351만 원까지',
+    )
+    expect(screen.getByTestId('withdrawal-path-depletion')).toHaveTextContent(
+      '월 400만 원씩 쓰면 55세 전 자금이 4년 6개월 뒤 바닥납니다',
+    )
+  })
+
+  it('배당이 생활비보다 많으면 남는 배당을 재투자로 보여준다', async () => {
     respond(
       BRIDGE,
       MONTHS.map((m) => ({ ...m, domestic: '5000000', total: '5000000' })),
@@ -142,12 +173,11 @@ describe('WithdrawalSection', () => {
 
     render(<WithdrawalSection isMobile summary={SUMMARY} />)
 
-    // 55세 전: 월 300만 원을 모두 배당(월 500만 원)으로 충당하고 200만 원이 남는다.
-    const before = await screen.findByTestId('withdrawal-before')
+    const path = await screen.findByTestId('withdrawal-path')
     expect(
-      await screen.findByText('쓰고 남는 배당 월 200만 원은 재투자'),
+      await screen.findByText('쓰고 남는 배당 월 149만 원은 재투자'),
     ).toBeInTheDocument()
-    expect(before).toHaveTextContent('매도 0만 원')
+    expect(path).toHaveTextContent('매도 0만 원')
   })
 
   it('연금계좌를 불러오지 못하면 나누지 않고 한 칸으로 보여준다', async () => {
@@ -164,7 +194,7 @@ describe('WithdrawalSection', () => {
     expect(screen.getByTestId('withdrawal-dividend-note')).toHaveTextContent(
       '전액 매도로 계산했습니다',
     )
-    expect(screen.queryByTestId('withdrawal-before')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('withdrawal-path')).not.toBeInTheDocument()
   })
 
   it('연금 수령 나이가 지났으면 나누지 않는다', async () => {
@@ -174,6 +204,26 @@ describe('WithdrawalSection', () => {
 
     expect(await screen.findByText('연금계좌 포함')).toBeInTheDocument()
     expect(screen.getByTestId('withdrawal-all')).toBeInTheDocument()
+  })
+
+  it('생년월일이 없으면 나누지 않고 입력을 안내한다', async () => {
+    respond({
+      ...BRIDGE,
+      birth_date: null,
+      age: null,
+      pension_eligible_date: null,
+    })
+
+    render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
+
+    expect(
+      await screen.findByText(
+        '생년월일을 입력하면 55세 전후를 나눠 계산합니다',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('withdrawal-all-monthly')).toHaveTextContent(
+      '월 400만 원',
+    )
   })
 
   it('순자산이 없으면 계산하지 않는다', () => {

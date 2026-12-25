@@ -62,6 +62,128 @@ export function lockedPensionValue(accounts: AccountBridgeResponse[]): number {
   return accounts.reduce((acc, a) => acc + Number(a.pension), 0)
 }
 
+/** 고를 수 있는 실질 수익률(%, 물가 상승률을 뺀 값). 기본은 3%다. */
+export const REAL_RETURNS = [2, 3, 4, 5] as const
+export const DEFAULT_REAL_RETURN = 3
+
+export interface BridgePathPoint {
+  // 지금부터 지난 햇수(0 = 지금, 마지막 점 = 연금 수령 시점)
+  year: number
+  // 그 시점의 55세 전 자금 잔액(원)
+  bridge: number
+  // 그 시점의 연금 몫(원). 손대지 않고 불어나기만 한다.
+  pension: number
+}
+
+export interface BridgePathPlan {
+  // 55세 전후로 똑같이 쓸 수 있는 연 생활비
+  annual: number
+  monthly: number
+  // 생활비를 막는 조건. bridge: 55세 전 자금이 먼저 바닥난다,
+  // total: 55세 이후 전체 자산의 인출률 한도
+  limitedBy: 'bridge' | 'total'
+  // 55세 전 자금만으로 연금 수령 시점까지 버틸 수 있는 연 생활비 상한
+  bridgeCap: number
+  // 55세 이후 인출률 규칙을 지킬 수 있는 연 생활비 상한
+  totalCap: number
+  // 연금 수령 시점의 55세 전 자금 잔액과 전체 자산
+  bridgeLeft: number
+  wealthAtPension: number
+  path: BridgePathPoint[]
+}
+
+// r 수익률로 t년 굴린 배수와, 매년 1원씩 꺼냈을 때 그 인출이 t년 뒤 가치로 쌓인 값.
+function growth(r: number, t: number): { g: number; f: number } {
+  const g = (1 + r) ** t
+  return { g, f: r === 0 ? t : (g - 1) / r }
+}
+
+/**
+ * 연금 수령 전(브릿지 구간)을 연도별로 따져 평생 같은 생활비를 구한다.
+ *
+ * 55세 전에는 bridgeAssets(연금 몫을 뺀 자산)에서만 꺼내 쓰고, 연금 몫(pension)은
+ * 손대지 않고 실질 수익률로 불어난다. 생활비 S는 두 조건을 모두 지켜야 한다.
+ * 1. 55세 전 자금이 years년 동안 바닥나지 않는다:
+ *    S ≤ A·r ÷ (1 − (1+r)^−T)
+ * 2. 연금 수령 시점 전체 자산 W(S) = A·G − S·F + L·G에 인출률 w를 곱한 값이 S 이상:
+ *    S ≤ w·(A+L)·G ÷ (1 + w·F)   (G = (1+r)^T, F = (G−1)/r)
+ * 수익률은 매년 같다고 보는 단순 계산이며, 인출은 해마다 한 번으로 본다.
+ */
+export function planBridgePath(
+  bridgeAssets: number,
+  pension: number,
+  years: number,
+  ratePct: number,
+  returnPct: number,
+): BridgePathPlan {
+  const a = Math.max(bridgeAssets, 0)
+  const l = Math.max(pension, 0)
+  const t = Math.max(years, 0)
+  const w = ratePct / 100
+  const r = returnPct / 100
+  const { g, f } = growth(r, t)
+
+  // T가 0이면 브릿지 구간이 없으므로 1번 조건은 걸리지 않는다.
+  const bridgeCap = t === 0 ? Infinity : (a * g) / f
+  const totalCap = (w * (a + l) * g) / (1 + w * f)
+  const limitedBy = bridgeCap < totalCap ? 'bridge' : 'total'
+  const annual = Math.max(Math.min(bridgeCap, totalCap), 0)
+
+  const path: BridgePathPoint[] = []
+  const last = Math.ceil(t)
+  for (let i = 0; i <= last; i++) {
+    const y = Math.min(i, t)
+    const at = growth(r, y)
+    path.push({
+      year: y,
+      bridge: Math.max(a * at.g - annual * at.f, 0),
+      pension: l * at.g,
+    })
+  }
+  const end = path[path.length - 1]
+  return {
+    annual,
+    monthly: annual / 12,
+    limitedBy,
+    bridgeCap,
+    totalCap,
+    bridgeLeft: end.bridge,
+    wealthAtPension: end.bridge + end.pension,
+    path,
+  }
+}
+
+/**
+ * 연 spending씩 꺼내 쓸 때 bridgeAssets가 바닥나기까지 걸리는 햇수.
+ * 수익만으로 감당되면(바닥나지 않으면) null.
+ */
+export function yearsUntilDepleted(
+  bridgeAssets: number,
+  spending: number,
+  returnPct: number,
+): number | null {
+  const a = Math.max(bridgeAssets, 0)
+  const r = returnPct / 100
+  if (spending <= 0) return null
+  if (r === 0) return a / spending
+  if (spending <= a * r) return null
+  return Math.log(spending / (spending - a * r)) / Math.log(1 + r)
+}
+
+/** 월 생활비 중 배당으로 충당하는 몫과 매도 몫, 남는 배당(재투자). */
+export function splitByDividends(
+  monthly: number,
+  annualDividends: number,
+): { fromDividends: number; fromSales: number; reinvested: number } {
+  const dividends = Math.max(annualDividends, 0) / 12
+  const fromDividends = Math.min(dividends, monthly)
+  return {
+    fromDividends,
+    fromSales: monthly - fromDividends,
+    reinvested: dividends - fromDividends,
+  }
+}
+
 /** 월 생활비처럼 큰 단위로 읽는 금액. 만 원 단위로 반올림한다. */
 export function formatManwon(n: number): string {
   const man = Math.round(n / 10_000)
