@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   formatManwon,
   lockedPensionValue,
+  planBridgePath,
   planWithdrawal,
+  splitByDividends,
   withdrawalBase,
+  yearsUntilDepleted,
 } from './withdrawal'
 import type { AccountBridgeResponse } from '../../types/bridge'
 
@@ -87,5 +90,84 @@ describe('formatManwon', () => {
     expect(formatManwon(4_000_000)).toBe('400만 원')
     expect(formatManwon(3_125_000)).toBe('313만 원')
     expect(formatManwon(123_456_789_000)).toBe('12,345,679만 원')
+  })
+})
+
+describe('planBridgePath', () => {
+  it('인출률과 수익률이 같으면 전체 자산 × 인출률을 쓰고 자산이 줄지 않는다', () => {
+    const plan = planBridgePath(900_000_000, 300_000_000, 18.5, 3, 3)
+    expect(plan.monthly).toBeCloseTo(3_000_000, 0)
+    expect(plan.limitedBy).toBe('total')
+    expect(plan.wealthAtPension).toBeCloseTo(1_200_000_000, 0)
+  })
+
+  it('수익률보다 많이 꺼내면 연금 수령 때 자산이 줄어든 만큼 생활비도 줄인다', () => {
+    const plan = planBridgePath(900_000_000, 300_000_000, 18.5, 4, 3)
+    // 단순 계산(12억 × 4% = 월 400만 원)보다 작다.
+    expect(Math.round(plan.monthly)).toBe(3_507_518)
+    expect(plan.limitedBy).toBe('total')
+    // 연금 수령 때 전체 자산 × 4%가 이 생활비와 같다.
+    expect(plan.wealthAtPension * 0.04).toBeCloseTo(plan.annual, 0)
+    expect(Math.round(plan.bridgeLeft)).toBe(533_921_066)
+  })
+
+  it('55세 전 자금이 적으면 그 자금이 바닥나는 속도가 생활비를 정한다', () => {
+    const plan = planBridgePath(200_000_000, 1_000_000_000, 18.5, 4, 3)
+    expect(plan.limitedBy).toBe('bridge')
+    expect(Math.round(plan.monthly)).toBe(1_187_020)
+    expect(Math.round(plan.totalCap / 12)).toBe(3_507_518)
+    // 연금 수령 시점에 딱 바닥난다.
+    expect(plan.bridgeLeft).toBeCloseTo(0, 0)
+  })
+
+  it('수익률 0%면 그냥 나눠 쓴다', () => {
+    const plan = planBridgePath(900_000_000, 300_000_000, 18.5, 4, 0)
+    expect(Math.round(plan.monthly)).toBe(2_298_851)
+    expect(plan.bridgeCap).toBeCloseTo(900_000_000 / 18.5, 0)
+  })
+
+  it('해마다 한 점, 마지막 점은 연금 수령 시점이다', () => {
+    const plan = planBridgePath(900_000_000, 300_000_000, 18.5, 4, 3)
+    expect(plan.path).toHaveLength(20)
+    expect(plan.path[0]).toEqual({
+      year: 0,
+      bridge: 900_000_000,
+      pension: 300_000_000,
+    })
+    expect(plan.path[19].year).toBe(18.5)
+    expect(plan.path[19].bridge).toBeCloseTo(plan.bridgeLeft, 0)
+  })
+
+  it('브릿지 구간이 없으면 전체 자산 × 인출률이다', () => {
+    const plan = planBridgePath(900_000_000, 300_000_000, 0, 4, 3)
+    expect(plan.monthly).toBeCloseTo(4_000_000, 0)
+    expect(plan.limitedBy).toBe('total')
+  })
+})
+
+describe('yearsUntilDepleted', () => {
+  it('수익보다 많이 꺼내면 바닥나는 햇수를 준다', () => {
+    expect(yearsUntilDepleted(200_000_000, 48_000_000, 3)).toBeCloseTo(
+      4.5175,
+      3,
+    )
+  })
+
+  it('수익만으로 감당되면 null이다', () => {
+    expect(yearsUntilDepleted(900_000_000, 27_000_000, 3)).toBeNull()
+  })
+
+  it('수익률 0%면 나눈 값이다', () => {
+    expect(yearsUntilDepleted(100, 10, 0)).toBe(10)
+  })
+})
+
+describe('splitByDividends', () => {
+  it('배당을 먼저 쓰고 모자란 만큼 판다', () => {
+    expect(splitByDividends(3_000_000, 12_000_000)).toEqual({
+      fromDividends: 1_000_000,
+      fromSales: 2_000_000,
+      reinvested: 0,
+    })
   })
 })
