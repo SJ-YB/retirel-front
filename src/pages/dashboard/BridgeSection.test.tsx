@@ -28,10 +28,9 @@ const mockedPatch = vi.mocked(apiClient.patch)
 function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
   return {
     as_of: '2026-12-02',
-    available_net: '15010000',
-    available_gross: '16000000',
-    available_tax: '990000',
-    termination_only_net: '835000',
+    available: '9000000',
+    pension: '7000000',
+    isa_gain: '0',
     birth_date: '1990-06-15',
     age: 36,
     pension_age: 55,
@@ -44,10 +43,9 @@ function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
         owner: '최영범',
         kind: 'pension_savings',
         valuation: '10000000',
-        gross: '10000000',
-        tax: '990000',
-        net: '9010000',
-        available_now: true,
+        bridge: '4000000',
+        pension: '6000000',
+        isa_gain: '0',
         isa_maturity_date: null,
         slices: [
           {
@@ -55,12 +53,14 @@ function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
             gross: '4000000',
             tax: '0',
             net: '4000000',
+            use: 'bridge',
           },
           {
             kind: 'deducted_and_gain',
             gross: '6000000',
             tax: '990000',
             net: '5010000',
+            use: 'pension',
           },
         ],
         warnings: [],
@@ -72,13 +72,12 @@ function bridge(overrides: Partial<BridgeResponse> = {}): BridgeResponse {
         owner: '최영범',
         kind: 'irp',
         valuation: '1000000',
-        gross: '1000000',
-        tax: '165000',
-        net: '835000',
-        available_now: false,
+        bridge: '0',
+        pension: '1000000',
+        isa_gain: '0',
         isa_maturity_date: null,
         slices: [],
-        warnings: ['profile_missing', 'termination_required'],
+        warnings: ['profile_missing'],
       },
     ],
     owners: [
@@ -121,20 +120,19 @@ describe('BridgeSection', () => {
     render(<BridgeSection isMobile={false} />)
 
     expect(await screen.findByTestId('bridge-available')).toHaveTextContent(
-      '15,010,000원',
+      '9,000,000원',
     )
     expect(mockedGet).toHaveBeenCalledWith('/v1/bridge')
     expect(screen.getByTestId('bridge-remaining')).toHaveTextContent(
       '18년 6개월 남음',
     )
-    expect(screen.getByTestId('bridge-termination')).toHaveTextContent(
-      '835,000원',
+    expect(screen.getByTestId('bridge-pension')).toHaveTextContent(
+      '7,000,000원',
     )
+    expect(screen.queryByTestId('bridge-isa-gain')).not.toBeInTheDocument()
     // 계좌별·소유자별 상세는 계좌 상세로 옮겼다.
     expect(screen.queryByTestId('bridge-account-111')).not.toBeInTheDocument()
-    expect(
-      screen.queryByText('세액공제분 + 운용수익 · 16.5%'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('세액공제분 + 운용수익')).not.toBeInTheDocument()
     const alerts = screen.getByTestId('bridge-alerts')
     expect(alerts).toHaveTextContent('김시진 세액공제 내역 미입력')
     expect(alerts).not.toHaveTextContent('최영범')
@@ -151,7 +149,7 @@ describe('BridgeSection', () => {
       data: bridge({
         accounts: base.accounts.map((a) => ({
           ...a,
-          warnings: a.warnings.filter((w) => w === 'termination_required'),
+          warnings: [],
         })),
         owners: base.owners.map((o) => ({ ...o, deductions_entered: true })),
       }),

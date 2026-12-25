@@ -83,8 +83,8 @@ function PlanPanel({
  * 인출률 규칙(기본 4%)으로 자산을 꺼내 쓸 때의 한 달 생활비.
  *
  * 기준 자산은 주식 평가액 + 예적금 − 대출 잔액이다(청약·보증금 제외). 배당은
- * 인출액에 더하지 않고 그 안에서 먼저 쓴다. 연금계좌는 55세 전에 꺼내면 세금이
- * 크게 붙으므로, 55세 전과 이후를 나눠 보여준다.
+ * 인출액에 더하지 않고 그 안에서 먼저 쓴다. 연금계좌에서 꺼낼 때 세금을 내야
+ * 하는 몫은 55세 이후 연금으로 받으므로, 55세 전과 이후를 나눠 보여준다.
  */
 function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
   const [rate, setRate] = useState<number>(DEFAULT_WITHDRAWAL_RATE)
@@ -156,7 +156,7 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
           testId="withdrawal-before"
           title={`만 ${bridge.pension_age}세 전${until}`}
           plan={planWithdrawal(base - locked, annualDividends, rate)}
-          baseNote={`연금저축·IRP ${fmt.won(locked)} 제외`}
+          baseNote={`55세 이후 연금 몫 ${fmt.won(locked)} 제외`}
         />
         <PlanPanel
           testId="withdrawal-after"

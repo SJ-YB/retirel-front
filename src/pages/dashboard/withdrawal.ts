@@ -54,13 +54,12 @@ export function withdrawalBase(summary: NetWorthSummaryResponse): number {
 }
 
 /**
- * 55세 전에는 손대지 않는 연금계좌(연금저축·IRP)의 평가액 합.
- * ISA는 해지해서 쓸 수 있으므로 넣지 않는다.
+ * 55세 전에는 손대지 않고 연금으로 받을 몫의 합(세전). 꺼낼 때 세금을 내야 하는
+ * 연금저축 몫과 IRP 전액이다. 연금저축의 비과세 원금은 55세 전에 쓰고, ISA는
+ * 해지해서 쓸 수 있으므로 넣지 않는다.
  */
 export function lockedPensionValue(accounts: AccountBridgeResponse[]): number {
-  return accounts
-    .filter((a) => a.kind !== 'isa')
-    .reduce((acc, a) => acc + Number(a.valuation), 0)
+  return accounts.reduce((acc, a) => acc + Number(a.pension), 0)
 }
 
 /** 월 생활비처럼 큰 단위로 읽는 금액. 만 원 단위로 반올림한다. */

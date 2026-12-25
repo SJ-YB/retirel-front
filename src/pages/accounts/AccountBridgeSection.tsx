@@ -9,7 +9,7 @@ import type {
   OwnerPoolResponse,
 } from '../../types/bridge'
 import { fmt } from '../../utils/format'
-import { SLICE_LABELS, WARNING_LABELS } from '../dashboard/bridge'
+import { SLICE_LABELS, USE_LABELS, WARNING_LABELS } from '../dashboard/bridge'
 import PensionDeductionModal from '../dashboard/PensionDeductionModal'
 
 interface AccountBridgeSectionProps {
@@ -90,28 +90,32 @@ function OwnerPool({
 }
 
 function Breakdown({ account }: { account: AccountBridgeResponse }) {
+  const pension = Number(account.pension)
+  const isaGain = Number(account.isa_gain)
   return (
     <div style={{ display: 'grid', gap: 10 }}>
       <div>
         <div className="label-caps" style={{ marginBottom: 4 }}>
-          지금 꺼낼 때 세후
+          55세 전 · 세금 없이 꺼낼 수 있는 돈
         </div>
         <div
           className="serif num"
           style={{ fontSize: 24 }}
-          data-testid="account-bridge-net"
+          data-testid="account-bridge-amount"
         >
-          {fmt.won(Number(account.net))}
+          {fmt.won(Number(account.bridge))}
         </div>
         <div className="mono muted" style={{ fontSize: 11 }}>
-          평가 {fmt.won(Number(account.valuation))} · 세금{' '}
-          {fmt.won(Number(account.tax))}
+          평가 {fmt.won(Number(account.valuation))}
+          {pension > 0 && ` · 55세 이후 연금 ${fmt.won(pension)}`}
+          {isaGain > 0 && ` · 해지 시 수익 ${fmt.won(isaGain)}`}
         </div>
       </div>
 
-      {!account.available_now && (
+      {account.kind === 'irp' && (
         <div className="muted" style={{ fontSize: 12 }}>
-          해지해야 꺼낼 수 있어 홈의 브릿지 가용액 합계에서는 뺍니다.
+          일부 인출이 안 되고 해지하면 세금 내는 몫도 함께 빠지므로, 전액 55세
+          이후 연금으로 봅니다.
         </div>
       )}
 
@@ -119,10 +123,15 @@ function Breakdown({ account }: { account: AccountBridgeResponse }) {
         <div style={{ display: 'grid', gap: 4 }}>
           {account.slices.map((s) => (
             <div key={s.kind} style={{ ...ROW_STYLE, color: 'var(--text-2)' }}>
-              <span style={{ minWidth: 0 }}>{SLICE_LABELS[s.kind]}</span>
+              <span style={{ minWidth: 0 }}>
+                {SLICE_LABELS[s.kind]} · {USE_LABELS[s.use]}
+              </span>
               <Amount>
                 {fmt.won(Number(s.gross))}
-                {Number(s.tax) > 0 && ` − ${fmt.won(Number(s.tax))}`}
+                {/* ISA 수익만 지금 해지할 때의 세금을 보여준다. 연금 몫은 55세 이후 연금소득세로 낸다. */}
+                {s.use === 'isa_termination' &&
+                  Number(s.tax) > 0 &&
+                  ` − 세금 ${fmt.won(Number(s.tax))}`}
               </Amount>
             </div>
           ))}
@@ -144,8 +153,9 @@ function Breakdown({ account }: { account: AccountBridgeResponse }) {
 }
 
 /**
- * 계좌 상세의 브릿지 내역: 이 계좌를 55세 전에 지금 꺼내면 어떤 몫에 어떤 세금이
- * 붙어 얼마가 남는지. 홈 화면에는 합계만 두고 계좌별 내역은 여기서 본다.
+ * 계좌 상세의 브릿지 내역: 이 계좌의 평가액 중 55세 전에 세금 없이 꺼낼 수 있는
+ * 몫(브릿지)과 55세 이후 연금으로 받을 몫, 해지해야만 꺼낼 수 있는 ISA 수익.
+ * 홈 화면에는 합계만 두고 계좌별 내역은 여기서 본다.
  * 계좌 단위 API가 없어 GET /v1/bridge 응답에서 이 계좌를 찾는다.
  */
 function AccountBridgeSection({
