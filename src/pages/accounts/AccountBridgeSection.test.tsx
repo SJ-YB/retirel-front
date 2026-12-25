@@ -25,10 +25,9 @@ const mockedGet = vi.mocked(apiClient.get)
 
 const BRIDGE: BridgeResponse = {
   as_of: '2026-12-02',
-  available_net: '9010000',
-  available_gross: '10000000',
-  available_tax: '990000',
-  termination_only_net: '835000',
+  available: '4000000',
+  pension: '7000000',
+  isa_gain: '0',
   birth_date: '1990-06-15',
   age: 36,
   pension_age: 55,
@@ -41,10 +40,9 @@ const BRIDGE: BridgeResponse = {
       owner: '최영범',
       kind: 'pension_savings',
       valuation: '10000000',
-      gross: '10000000',
-      tax: '990000',
-      net: '9010000',
-      available_now: true,
+      bridge: '4000000',
+      pension: '6000000',
+      isa_gain: '0',
       isa_maturity_date: null,
       slices: [
         {
@@ -52,12 +50,14 @@ const BRIDGE: BridgeResponse = {
           gross: '4000000',
           tax: '0',
           net: '4000000',
+          use: 'bridge',
         },
         {
           kind: 'deducted_and_gain',
           gross: '6000000',
           tax: '990000',
           net: '5010000',
+          use: 'pension',
         },
       ],
       warnings: [],
@@ -69,13 +69,12 @@ const BRIDGE: BridgeResponse = {
       owner: '김시진',
       kind: 'irp',
       valuation: '1000000',
-      gross: '1000000',
-      tax: '165000',
-      net: '835000',
-      available_now: false,
+      bridge: '0',
+      pension: '1000000',
+      isa_gain: '0',
       isa_maturity_date: null,
       slices: [],
-      warnings: ['profile_missing', 'termination_required'],
+      warnings: ['profile_missing'],
     },
   ],
   owners: [
@@ -106,31 +105,40 @@ afterEach(() => {
 })
 
 describe('AccountBridgeSection', () => {
-  it('이 계좌의 세후 금액, 몫별 세금, 소유자 비과세 원금을 보여준다', async () => {
+  it('이 계좌의 브릿지 몫, 연금 몫, 소유자 비과세 원금을 보여준다', async () => {
     mockedGet.mockResolvedValue({ data: BRIDGE })
 
     render(<AccountBridgeSection bank="hantu" number="111" />)
 
-    expect(await screen.findByTestId('account-bridge-net')).toHaveTextContent(
-      '9,010,000원',
-    )
-    expect(mockedGet).toHaveBeenCalledWith('/v1/bridge')
     expect(
-      screen.getByText('세액공제분 + 운용수익 · 16.5%'),
+      await screen.findByTestId('account-bridge-amount'),
+    ).toHaveTextContent('4,000,000원')
+    expect(mockedGet).toHaveBeenCalledWith('/v1/bridge')
+    expect(screen.getByText(/55세 이후 연금 6,000,000원/)).toBeInTheDocument()
+    expect(
+      screen.getByText('세액공제 안 받은 납입금 · 브릿지'),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText('세액공제분 + 운용수익 · 55세 이후 연금'),
+    ).toBeInTheDocument()
+    // 연금 몫에는 지금 꺼낼 때의 세금을 보여주지 않는다.
+    expect(screen.queryByText(/990,000/)).not.toBeInTheDocument()
     const owner = screen.getByTestId('account-bridge-owner')
     expect(owner).toHaveTextContent('최영범의 비과세 원금')
     expect(owner).toHaveTextContent('4,000,000원')
     expect(owner).not.toHaveTextContent('김시진')
   })
 
-  it('해지해야 하는 계좌는 합계 제외와 경고를 알리고 공제 입력을 연다', async () => {
+  it('IRP는 전액 연금으로 보고 경고를 알리며 공제 입력을 연다', async () => {
     mockedGet.mockResolvedValue({ data: BRIDGE })
 
     render(<AccountBridgeSection bank="hantu" number="333" />)
 
-    expect(await screen.findByText(/합계에서는 뺍니다/)).toBeInTheDocument()
-    expect(screen.getByText(/해지해야 꺼낼 수 있습니다/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/전액 55세 이후 연금으로 봅니다/),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('account-bridge-amount')).toHaveTextContent('0원')
+    expect(screen.getByText(/납입 내역 미입력/)).toBeInTheDocument()
     await userEvent.click(
       screen.getByRole('button', { name: '공제 내역 입력' }),
     )
@@ -150,7 +158,7 @@ describe('AccountBridgeSection', () => {
     const { rerender } = render(
       <AccountBridgeSection bank="hantu" number="111" refreshKey={0} />,
     )
-    await screen.findByTestId('account-bridge-net')
+    await screen.findByTestId('account-bridge-amount')
     rerender(<AccountBridgeSection bank="hantu" number="111" refreshKey={1} />)
     await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2))
   })

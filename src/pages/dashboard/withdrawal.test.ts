@@ -52,10 +52,11 @@ describe('withdrawalBase', () => {
 })
 
 describe('lockedPensionValue', () => {
-  it('연금저축·IRP 평가액만 더하고 ISA는 뺀다', () => {
+  it('계좌별 55세 이후 연금 몫만 더한다', () => {
     const account = (
       kind: AccountBridgeResponse['kind'],
       valuation: string,
+      pension: string,
     ): AccountBridgeResponse => ({
       bank: 'hantu',
       number: kind,
@@ -63,21 +64,21 @@ describe('lockedPensionValue', () => {
       owner: '최영범',
       kind,
       valuation,
-      gross: valuation,
-      tax: '0',
-      net: valuation,
-      available_now: kind !== 'irp',
+      bridge: String(Number(valuation) - Number(pension)),
+      pension,
+      isa_gain: '0',
       isa_maturity_date: null,
       slices: [],
       warnings: [],
     })
     expect(
       lockedPensionValue([
-        account('pension_savings', '10000000'),
-        account('irp', '5000000'),
-        account('isa', '20000000'),
+        // 비과세 원금 400만 원은 55세 전에 쓴다.
+        account('pension_savings', '10000000', '6000000'),
+        account('irp', '5000000', '5000000'),
+        account('isa', '20000000', '0'),
       ]),
-    ).toBe(15_000_000)
+    ).toBe(11_000_000)
   })
 })
 

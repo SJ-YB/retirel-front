@@ -16,13 +16,19 @@ export type BridgeWarning =
   | 'profile_missing'
   | 'deductions_missing'
   | 'isa_opened_on_missing'
-  | 'termination_required'
+
+// 조각을 언제 쓰는가. bridge: 지금 세금 없이 꺼내 55세 전에 쓴다,
+// pension: 55세 이후 연금으로 받는다, isa_termination: ISA 수익(해지해야만 꺼낼
+// 수 있어 브릿지에서 뺀다).
+export type SliceUse = 'bridge' | 'pension' | 'isa_termination'
 
 export interface WithdrawalSliceResponse {
   kind: WithdrawalSliceKind
   gross: string
+  // 지금(55세 전) 꺼낼 때의 세금. 참고용
   tax: string
   net: string
+  use: SliceUse
 }
 
 export interface AccountBridgeResponse {
@@ -32,10 +38,12 @@ export interface AccountBridgeResponse {
   owner: string
   kind: TaxAccountKind
   valuation: string
-  gross: string
-  tax: string
-  net: string
-  available_now: boolean
+  // 지금 세금 없이 꺼낼 수 있는 금액(브릿지 자금)
+  bridge: string
+  // 55세 이후 연금으로 받을 세전 금액
+  pension: string
+  // 해지해야만 꺼낼 수 있는 ISA 수익(세전)
+  isa_gain: string
   isa_maturity_date: string | null
   slices: WithdrawalSliceResponse[]
   warnings: BridgeWarning[]
@@ -43,10 +51,12 @@ export interface AccountBridgeResponse {
 
 export interface BridgeResponse {
   as_of: string
-  available_net: string
-  available_gross: string
-  available_tax: string
-  termination_only_net: string
+  // 브릿지 가용 자금: 지금 세금 없이 꺼낼 수 있는 금액 합계
+  available: string
+  // 55세 이후 연금으로 받을 세전 금액 합계
+  pension: string
+  // 해지해야만 꺼낼 수 있는 ISA 수익 합계(세전). 브릿지 제외
+  isa_gain: string
   birth_date: string | null
   age: number | null
   pension_age: number

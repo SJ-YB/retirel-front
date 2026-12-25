@@ -56,8 +56,7 @@ function BirthDateEditor({
   )
 }
 
-// 사용자가 계좌 상세에서 채워야 정확해지는 경고. 해지 필요(termination_required)는
-// 입력으로 바뀌지 않는 성격이라 뺀다.
+// 사용자가 계좌 상세에서 채워야 정확해지는 경고.
 const NEEDS_INPUT = new Set<BridgeWarning>([
   'no_valuation',
   'profile_missing',
@@ -65,9 +64,11 @@ const NEEDS_INPUT = new Set<BridgeWarning>([
 ])
 
 /**
- * 브릿지 가용 자금: 55세(연금 수령 가능) 전에 연금저축·ISA를 지금 꺼내면 세금을
- * 떼고 얼마가 남는지. 조기 은퇴(FIRE) 시점을 가늠하는 용도라 보수적으로 계산된
- * 값이다. IRP는 해지해야 꺼낼 수 있어 합계에서 빼고 참고로만 보여준다.
+ * 브릿지 가용 자금: 55세(연금 수령 가능) 전에 세금 없이 꺼낼 수 있는 돈. 연금저축의
+ * 비과세 원금과 ISA 납입원금이다. 꺼낼 때 세금을 내야 하는 연금계좌 몫(IRP는
+ * 전액)은 55세 이후 연금으로 받는다고 보고 세전 금액을 따로 보여준다. ISA 수익은
+ * 해지해야만 꺼낼 수 있어 뺀다. 조기 은퇴(FIRE) 시점을 가늠하는 용도라 보수적으로
+ * 계산된 값이다.
  *
  * 홈에는 대표 숫자만 둔다. 계좌별 세금 내역과 소유자별 비과세 원금은 계좌 탭의
  * 계좌 상세(AccountBridgeSection)에서 본다.
@@ -101,8 +102,7 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
     bridge?.pension_eligible_date != null
       ? timeUntil(bridge.pension_eligible_date, bridge.as_of)
       : null
-  const hasTerminationOnly =
-    bridge?.accounts.some((a) => !a.available_now) ?? false
+  const hasPension = bridge != null && Number(bridge.pension) > 0
   const missingDeductions =
     bridge?.owners.filter((o) => !o.deductions_entered) ?? []
   const needsInput =
@@ -129,12 +129,12 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
             브릿지 가용 자금
           </div>
           <div className="label-caps" style={{ marginTop: 4 }}>
-            BEFORE 55 · 지금 꺼낼 때 세후
+            BEFORE 55 · 세금 없이 꺼낼 수 있는 돈
           </div>
         </div>
         {bridge && (
           <div style={{ textAlign: isMobile ? 'left' : 'right', minWidth: 0 }}>
-            <Tooltip title="연금저축·ISA를 오늘 모두 인출(해지)할 때 세금을 뗀 금액">
+            <Tooltip title="연금저축의 세액공제 안 받은 납입금과 ISA 납입원금. 꺼낼 때 세금을 내야 하는 몫은 55세 이후 연금으로 받습니다">
               <div
                 className="serif num"
                 style={{
@@ -143,16 +143,18 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
                 }}
                 data-testid="bridge-available"
               >
-                {fmt.won(Number(bridge.available_net))}
+                {fmt.won(Number(bridge.available))}
               </div>
             </Tooltip>
-            <div
-              className="mono"
-              style={{ fontSize: 11, color: 'var(--text-2)' }}
-            >
-              세전 {fmt.won(Number(bridge.available_gross))} · 세금{' '}
-              {fmt.won(Number(bridge.available_tax))}
-            </div>
+            {Number(bridge.isa_gain) > 0 && (
+              <div
+                className="mono"
+                style={{ fontSize: 11, color: 'var(--text-2)' }}
+                data-testid="bridge-isa-gain"
+              >
+                ISA 수익 {fmt.won(Number(bridge.isa_gain))} 제외 · 해지 시에만
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -161,8 +163,7 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns:
-              isMobile || !hasTerminationOnly ? '1fr' : 'auto auto',
+            gridTemplateColumns: isMobile || !hasPension ? '1fr' : 'auto auto',
             justifyContent: 'start',
             columnGap: 32,
             rowGap: 12,
@@ -201,13 +202,13 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
               />
             )}
           </div>
-          {hasTerminationOnly && (
+          {hasPension && (
             <div>
               <div className="label-caps" style={{ marginBottom: 4 }}>
-                IRP 해지 시 · 합계 제외
+                {bridge.pension_age}세 이후 연금 · 세전
               </div>
-              <div className="mono" data-testid="bridge-termination">
-                {fmt.won(Number(bridge.termination_only_net))}
+              <div className="mono" data-testid="bridge-pension">
+                {fmt.won(Number(bridge.pension))}
               </div>
             </div>
           )}
@@ -250,7 +251,7 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
       {bridge && bridge.accounts.length > 0 && (
         <div style={{ marginTop: 14, fontSize: 12 }}>
           <Link to="/accounts" style={{ color: 'var(--accent-hi)' }}>
-            계좌별 세금 내역은 계좌 탭의 계좌 상세에서 →
+            계좌별 내역은 계좌 탭의 계좌 상세에서 →
           </Link>
         </div>
       )}

@@ -28,6 +28,7 @@ const SUMMARY: NetWorthSummaryResponse = {
 function account(
   kind: AccountBridgeResponse['kind'],
   valuation: string,
+  pension: string,
 ): AccountBridgeResponse {
   return {
     bank: 'hantu',
@@ -36,31 +37,30 @@ function account(
     owner: '최영범',
     kind,
     valuation,
-    gross: valuation,
-    tax: '0',
-    net: valuation,
-    available_now: kind !== 'irp',
+    bridge: '0',
+    pension,
+    isa_gain: '0',
     isa_maturity_date: null,
     slices: [],
     warnings: [],
   }
 }
 
-// 연금저축 2억 + IRP 1억은 55세 전 기준에서 빠지고, ISA는 남는다.
+// 연금 몫(연금저축 2.6억 중 과세 몫 2억 + IRP 1억)은 55세 전 기준에서 빠지고,
+// 연금저축의 비과세 원금 6천만 원과 ISA는 남는다.
 const BRIDGE: BridgeResponse = {
   as_of: '2026-12-14',
-  available_net: '0',
-  available_gross: '0',
-  available_tax: '0',
-  termination_only_net: '0',
+  available: '0',
+  pension: '0',
+  isa_gain: '0',
   birth_date: '1990-06-15',
   age: 36,
   pension_age: 55,
   pension_eligible_date: '2045-06-15',
   accounts: [
-    account('pension_savings', '200000000'),
-    account('irp', '100000000'),
-    account('isa', '50000000'),
+    account('pension_savings', '260000000', '200000000'),
+    account('irp', '100000000', '100000000'),
+    account('isa', '50000000', '0'),
   ],
   owners: [],
 }
@@ -98,7 +98,7 @@ afterEach(() => {
 })
 
 describe('WithdrawalSection', () => {
-  it('55세 전에는 연금저축·IRP를 빼고, 배당을 인출액 안에서 먼저 쓴다', async () => {
+  it('55세 전에는 연금 몫을 빼고, 배당을 인출액 안에서 먼저 쓴다', async () => {
     respond()
 
     render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
@@ -109,7 +109,7 @@ describe('WithdrawalSection', () => {
       await screen.findByText('배당 100만 원 + 매도 200만 원'),
     ).toBeInTheDocument()
     expect(before).toHaveTextContent('월 300만 원')
-    expect(before).toHaveTextContent('연금저축·IRP 300,000,000원 제외')
+    expect(before).toHaveTextContent('55세 이후 연금 몫 300,000,000원 제외')
     expect(before).toHaveTextContent('2045.06까지')
     // 55세 이후: 12억 × 4% ÷ 12 = 400만 원
     expect(screen.getByTestId('withdrawal-after-monthly')).toHaveTextContent(
