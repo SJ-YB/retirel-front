@@ -6,6 +6,7 @@ import {
   planBridgePath,
   planWithdrawal,
   splitByDividends,
+  toRealReturnPct,
   withdrawalBase,
   yearsUntilDepleted,
 } from './withdrawal'
@@ -169,5 +170,12 @@ describe('splitByDividends', () => {
       fromSales: 2_000_000,
       reinvested: 0,
     })
+  })
+})
+
+describe('toRealReturnPct', () => {
+  it('명목 수익률을 물가로 나눠 실질로 바꾼다', () => {
+    expect(toRealReturnPct(0.219)).toBeCloseTo(18.35, 2)
+    expect(toRealReturnPct(0.03, 3)).toBeCloseTo(0, 10)
   })
 })

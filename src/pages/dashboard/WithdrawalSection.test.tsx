@@ -6,7 +6,10 @@ import WithdrawalSection from './WithdrawalSection'
 import { apiClient } from '../../api'
 import type { AccountBridgeResponse, BridgeResponse } from '../../types/bridge'
 import type { MonthlyDividendResponse } from '../../types/dividend'
-import type { NetWorthSummaryResponse } from '../../types/networth'
+import type {
+  AnnualizedReturnResponse,
+  NetWorthSummaryResponse,
+} from '../../types/networth'
 
 vi.mock('../../api', () => ({
   apiClient: { get: vi.fn() },
@@ -80,12 +83,27 @@ const MONTHS: MonthlyDividendResponse[] = Array.from({ length: 13 }, (_, i) => {
   }
 })
 
+// 우리 자산 연평균 21.9%(명목) → 물가 3%를 빼면 실질 약 18.3%
+const RETURN: AnnualizedReturnResponse = {
+  start: '2020-10-15',
+  end: '2026-12-24',
+  years: 6.19,
+  cumulative: 2.4075,
+  annualized: 0.219,
+}
+
 function respond(
   bridge: BridgeResponse | Error = BRIDGE,
   months: MonthlyDividendResponse[] | Error = MONTHS,
+  annualized: AnnualizedReturnResponse | null | Error = RETURN,
 ) {
   mockedGet.mockImplementation((url: string) => {
-    const pick = url === '/v1/bridge' ? bridge : months
+    const pick =
+      url === '/v1/bridge'
+        ? bridge
+        : url === '/v1/net-worth/annualized-return'
+          ? annualized
+          : months
     return pick instanceof Error
       ? Promise.reject(pick)
       : Promise.resolve({ data: pick })
@@ -103,44 +121,74 @@ describe('WithdrawalSection', () => {
 
     render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
 
-    // 55세 전 자금 9억, 연금 몫 3억, 18년 6개월, 인출률 4%, 실질 수익 3%
+    // 55세 전 자금 9억, 연금 몫 3억, 18년 6개월, 인출률 4%, 기본은 미국 지수 실질 7%
     const path = await screen.findByTestId('withdrawal-path')
     expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
-      '월 351만 원',
+      '월 576만 원',
     )
     expect(
-      await screen.findByText('배당 100만 원 + 매도 251만 원'),
+      await screen.findByText('배당 100만 원 + 매도 476만 원'),
     ).toBeInTheDocument()
     expect(path).toHaveTextContent('연금 수령까지 18년 6개월')
     expect(screen.getByTestId('withdrawal-path-limit')).toHaveTextContent(
-      '55세 전 자금은 버팁니다. 연금 수령 때 533,921,066원이 남습니다.',
+      '55세 전 자금은 버팁니다. 연금 수령 때 680,213,924원이 남습니다.',
     )
-    // 9억은 월 400만 원씩 써도 28년을 버티므로 바닥 경고가 없다.
+    // 9억의 7%(6,300만 원)가 연 4,800만 원보다 커서 바닥나지 않는다.
     expect(
       screen.queryByTestId('withdrawal-path-depletion'),
     ).not.toBeInTheDocument()
     expect(screen.getByTestId('bridge-path-chart')).toBeInTheDocument()
+    expect(screen.getByTestId('withdrawal-return-note')).toHaveTextContent(
+      'S&P 500',
+    )
     expect(screen.getByTestId('withdrawal-dividend-note')).toHaveTextContent(
       '12,000,000원',
     )
   })
 
-  it('인출률과 수익률을 바꾸면 다시 계산한다', async () => {
+  it('수익률 기준을 우리 자산으로 바꾸면 실제 연평균에서 물가를 뺀 값으로 계산한다', async () => {
     respond()
 
     render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
     await screen.findByTestId('withdrawal-path')
 
-    // 인출률 = 수익률 = 3%면 12억 × 3% ÷ 12 = 300만 원
+    await userEvent.click(await screen.findByText('우리 자산 18.3%'))
+
+    // 실질 18.3%면 55세 이후 한도(월 1,583만 원)보다 55세 전 자금이 먼저 막힌다.
+    expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
+      '월 1,440만 원',
+    )
+    expect(screen.getByTestId('withdrawal-path-limit')).toHaveTextContent(
+      '55세 전 자금이 병목입니다',
+    )
+    expect(screen.getByTestId('withdrawal-return-note')).toHaveTextContent(
+      '2020.10부터 6.2년간 주식 자산의 연평균 수익률 21.9%',
+    )
+  })
+
+  it('인출률을 바꾸면 다시 계산한다', async () => {
+    respond()
+
+    render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
+    await screen.findByTestId('withdrawal-path')
+
     await userEvent.click(screen.getByText('3%'))
     expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
-      '월 300만 원',
+      '월 507만 원',
     )
+  })
 
-    await userEvent.click(screen.getByText('4%'))
-    await userEvent.click(screen.getByText('수익 2%'))
+  it('우리 자산 수익률이 없으면 미국 지수만 고를 수 있다', async () => {
+    respond(BRIDGE, MONTHS, null)
+
+    render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
+
+    expect(
+      await screen.findByTestId('withdrawal-return-note'),
+    ).toHaveTextContent('보유 기간이 1년 이상이어야')
+    await userEvent.click(screen.getByText('우리 자산'))
     expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
-      '월 306만 원',
+      '월 576만 원',
     )
   })
 
@@ -152,30 +200,30 @@ describe('WithdrawalSection', () => {
 
     render(<WithdrawalSection isMobile={false} summary={SUMMARY} />)
 
-    // 55세 전 자금 2억, 연금 몫 10억
+    // 55세 전 자금 2억, 연금 몫 10억, 실질 7%
     const limit = await screen.findByTestId('withdrawal-path-limit')
     expect(screen.getByTestId('withdrawal-path-monthly')).toHaveTextContent(
-      '월 119만 원',
+      '월 163만 원',
     )
     expect(limit).toHaveTextContent(
-      '55세 전 자금이 병목입니다. 55세 이후만 보면 월 351만 원까지',
+      '55세 전 자금이 병목입니다. 55세 이후만 보면 월 576만 원까지',
     )
     expect(screen.getByTestId('withdrawal-path-depletion')).toHaveTextContent(
-      '월 400만 원씩 쓰면 55세 전 자금이 4년 6개월 뒤 바닥납니다',
+      '월 400만 원씩 쓰면 55세 전 자금이 5년 1개월 뒤 바닥납니다',
     )
   })
 
   it('배당이 생활비보다 많으면 남는 배당을 재투자로 보여준다', async () => {
     respond(
       BRIDGE,
-      MONTHS.map((m) => ({ ...m, domestic: '5000000', total: '5000000' })),
+      MONTHS.map((m) => ({ ...m, domestic: '7000000', total: '7000000' })),
     )
 
     render(<WithdrawalSection isMobile summary={SUMMARY} />)
 
     const path = await screen.findByTestId('withdrawal-path')
     expect(
-      await screen.findByText('쓰고 남는 배당 월 149만 원은 재투자'),
+      await screen.findByText('쓰고 남는 배당 월 124만 원은 재투자'),
     ).toBeInTheDocument()
     expect(path).toHaveTextContent('매도 0만 원')
   })
