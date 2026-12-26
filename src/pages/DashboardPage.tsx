@@ -22,6 +22,7 @@ import Icon from '../components/ui/Icon'
 import TrendChart from '../components/charts/TrendChart'
 import type { TrendPoint } from '../components/charts/TrendChart'
 import PrincipalSection from './dashboard/PrincipalSection'
+import ReturnSection from './dashboard/ReturnSection'
 import DividendSection from './dashboard/DividendSection'
 import AllocationCard from './dashboard/AllocationCard'
 import RebalanceSection from './dashboard/RebalanceSection'
@@ -689,6 +690,13 @@ function DashboardPage() {
 
         {/* REBALANCE GUIDE */}
         <RebalanceSection allocation={allocation} isMobile={isMobile} />
+
+        {/* RETURN TREND · TWR */}
+        <ReturnSection
+          start={startDateOf(range)}
+          rangeLabel={range}
+          isMobile={isMobile}
+        />
 
         {/* PRINCIPAL TREND */}
         <PrincipalSection
