@@ -94,3 +94,14 @@ export interface AllocationResponse {
   // 보유 중이지만 시세·환율이 없어 비중에서 빠진 종목.
   unpriced_tickers: string[]
 }
+
+// GET /api/v1/net-worth/annualized-return
+// 첫 보유일부터 오늘까지 주식 자산의 보유 기준 시간가중수익률(원화, 배당 포함, 명목).
+// 보유 기간이 1년이 안 되면 null이다.
+export interface AnnualizedReturnResponse {
+  start: string
+  end: string
+  years: number
+  cumulative: number // 0.5 = +50%
+  annualized: number // 연평균(복리)
+}

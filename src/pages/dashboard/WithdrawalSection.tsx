@@ -5,24 +5,29 @@ import { apiClient } from '../../api'
 import BridgePathBars from '../../components/charts/BridgePathBars'
 import type { BridgeResponse } from '../../types/bridge'
 import type { MonthlyDividendResponse } from '../../types/dividend'
-import type { NetWorthSummaryResponse } from '../../types/networth'
+import type {
+  AnnualizedReturnResponse,
+  NetWorthSummaryResponse,
+} from '../../types/networth'
 import { fmt } from '../../utils/format'
 import { timeUntil } from './bridge'
 import { summarize, toMonthlyPoint } from './dividendTrend'
 import {
-  DEFAULT_REAL_RETURN,
+  ASSUMED_INFLATION,
+  DEFAULT_RETURN_BASIS,
   DEFAULT_WITHDRAWAL_RATE,
-  REAL_RETURNS,
+  US_INDEX_REAL_RETURN,
   WITHDRAWAL_RATES,
   formatManwon,
   lockedPensionValue,
   planBridgePath,
   planWithdrawal,
   splitByDividends,
+  toRealReturnPct,
   withdrawalBase,
   yearsUntilDepleted,
 } from './withdrawal'
-import type { BridgePathPlan, WithdrawalPlan } from './withdrawal'
+import type { BridgePathPlan, ReturnBasis, WithdrawalPlan } from './withdrawal'
 
 interface WithdrawalSectionProps {
   isMobile: boolean
@@ -205,7 +210,9 @@ function BridgePathPanel({
  */
 function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
   const [rate, setRate] = useState<number>(DEFAULT_WITHDRAWAL_RATE)
-  const [realReturn, setRealReturn] = useState<number>(DEFAULT_REAL_RETURN)
+  const [basis, setBasis] = useState<ReturnBasis>(DEFAULT_RETURN_BASIS)
+  const [portfolioReturn, setPortfolioReturn] =
+    useState<AnnualizedReturnResponse | null>(null)
   const [bridge, setBridge] = useState<BridgeResponse | null>(null)
   const [bridgeFailed, setBridgeFailed] = useState(false)
   const [dividends, setDividends] = useState<Dividends | null>(null)
@@ -220,6 +227,14 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
       })
       .catch(() => {
         if (!cancelled) setBridgeFailed(true)
+      })
+    apiClient
+      .get<AnnualizedReturnResponse | null>('/v1/net-worth/annualized-return')
+      .then(({ data }) => {
+        if (!cancelled) setPortfolioReturn(data ?? null)
+      })
+      .catch(() => {
+        // 못 읽으면 미국 지수 기준만 고를 수 있다.
       })
     apiClient
       .get<MonthlyDividendResponse[]>('/v1/dividends/monthly-trend')
@@ -250,6 +265,15 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
       : null
   const years = untilPension ? untilPension.years + untilPension.months / 12 : 0
   const locked = bridge ? lockedPensionValue(bridge.accounts) : 0
+  const portfolioReal =
+    portfolioReturn != null ? toRealReturnPct(portfolioReturn.annualized) : null
+  // 우리 자산 수익률을 못 구했으면 미국 지수 기준으로 계산한다.
+  const effectiveBasis: ReturnBasis =
+    basis === 'portfolio' && portfolioReal != null ? 'portfolio' : 'index'
+  const realReturn =
+    effectiveBasis === 'portfolio' && portfolioReal != null
+      ? portfolioReal
+      : US_INDEX_REAL_RETURN
   const split = untilPension != null && locked > 0
 
   let body
@@ -335,15 +359,25 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
           />
           {split && (
             <Segmented
-              aria-label="실질 수익률"
+              aria-label="수익률 기준"
               size="small"
               block={isMobile}
-              value={realReturn}
-              onChange={(v) => setRealReturn(Number(v))}
-              options={REAL_RETURNS.map((r) => ({
-                label: `수익 ${r}%`,
-                value: r,
-              }))}
+              value={effectiveBasis}
+              onChange={(v) => setBasis(v as ReturnBasis)}
+              options={[
+                {
+                  label:
+                    portfolioReal != null
+                      ? `우리 자산 ${portfolioReal.toFixed(1)}%`
+                      : '우리 자산',
+                  value: 'portfolio',
+                  disabled: portfolioReal == null,
+                },
+                {
+                  label: `미국 지수 ${US_INDEX_REAL_RETURN}%`,
+                  value: 'index',
+                },
+              ]}
             />
           )}
         </div>
@@ -373,6 +407,13 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
             연금 수령 전에는 연금 몫을 뺀 자산에서만 꺼내 쓰고, 연금 몫은 손대지
             않고 불어난다고 봅니다. 수익률은 물가를 뺀 실질 수익률이며 매년
             같다고 가정합니다.
+          </div>
+        )}
+        {split && (
+          <div data-testid="withdrawal-return-note">
+            {effectiveBasis === 'portfolio' && portfolioReturn
+              ? `우리 자산: ${portfolioReturn.start.slice(0, 7).replace('-', '.')}부터 ${portfolioReturn.years.toFixed(1)}년간 주식 자산의 연평균 수익률 ${(portfolioReturn.annualized * 100).toFixed(1)}%(원화, 배당·환율 포함, 매매·입출금 영향 제외)에서 물가 ${ASSUMED_INFLATION}%를 뺐습니다. 과거 성과가 앞으로도 이어진다는 보장은 없습니다.`
+              : `미국 지수: S&P 500(배당 재투자)의 1926년 이후 장기 연평균 실질 수익률 약 ${US_INDEX_REAL_RETURN}%입니다.${portfolioReal == null ? ' 우리 자산 수익률은 보유 기간이 1년 이상이어야 계산됩니다.' : ''}`}
           </div>
         )}
         <div>

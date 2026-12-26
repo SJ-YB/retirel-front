@@ -62,9 +62,27 @@ export function lockedPensionValue(accounts: AccountBridgeResponse[]): number {
   return accounts.reduce((acc, a) => acc + Number(a.pension), 0)
 }
 
-/** 고를 수 있는 실질 수익률(%, 물가 상승률을 뺀 값). 기본은 3%다. */
-export const REAL_RETURNS = [2, 3, 4, 5] as const
-export const DEFAULT_REAL_RETURN = 3
+/**
+ * 시뮬레이션에 쓰는 수익률 기준. portfolio: 우리 자산의 실제 연평균 수익률,
+ * index: 미국 주가지수(S&P 500, 배당 재투자)의 장기 연평균.
+ */
+export type ReturnBasis = 'portfolio' | 'index'
+export const DEFAULT_RETURN_BASIS: ReturnBasis = 'index'
+
+// S&P 500의 장기(1926년 이후) 연평균 실질 총수익률. 명목 약 10%에서 물가를 뺀 값.
+export const US_INDEX_REAL_RETURN = 7
+
+// 우리 자산의 명목 수익률을 실질로 바꿀 때 쓰는 연 물가 상승률(%). 한국 소비자물가
+// 2021~2025년 평균에 가깝게 잡는다.
+export const ASSUMED_INFLATION = 3
+
+/** 명목 연평균 수익률(0.2 = 20%)을 실질 수익률(%)로 바꾼다. */
+export function toRealReturnPct(
+  nominal: number,
+  inflationPct: number = ASSUMED_INFLATION,
+): number {
+  return ((1 + nominal) / (1 + inflationPct / 100) - 1) * 100
+}
 
 export interface BridgePathPoint {
   // 지금부터 지난 햇수(0 = 지금, 마지막 점 = 연금 수령 시점)
