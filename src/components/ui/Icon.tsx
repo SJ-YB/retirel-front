@@ -29,6 +29,7 @@ export type IconName =
   | 'spark-up'
   | 'spark-down'
   | 'plan'
+  | 'chat'
 
 interface IconProps {
   name: IconName
@@ -38,7 +39,13 @@ interface IconProps {
   style?: CSSProperties
 }
 
-function Icon({ name, size = 16, color = 'currentColor', strokeWidth = 1.5, style }: IconProps) {
+function Icon({
+  name,
+  size = 16,
+  color = 'currentColor',
+  strokeWidth = 1.5,
+  style,
+}: IconProps) {
   const svgProps = {
     width: size,
     height: size,
@@ -52,6 +59,13 @@ function Icon({ name, size = 16, color = 'currentColor', strokeWidth = 1.5, styl
   }
 
   switch (name) {
+    case 'chat':
+      return (
+        <svg {...svgProps}>
+          <path d="M4 5h16v11H9l-5 4V5z" />
+          <path d="M8 10h8M8 13h5" />
+        </svg>
+      )
     case 'dashboard':
       return (
         <svg {...svgProps}>

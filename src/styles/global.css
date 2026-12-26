@@ -467,3 +467,31 @@ a {
 .ant-modal-close-icon svg {
   color: var(--text) !important;
 }
+
+/* 자산 도우미 답(마크다운) */
+.assistant-markdown > :first-child { margin-top: 0; }
+.assistant-markdown > :last-child { margin-bottom: 0; }
+.assistant-markdown p,
+.assistant-markdown ul,
+.assistant-markdown ol { margin: 0 0 8px; }
+.assistant-markdown ul,
+.assistant-markdown ol { padding-left: 20px; }
+.assistant-markdown table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 12px;
+}
+.assistant-markdown th,
+.assistant-markdown td {
+  border: 1px solid var(--border-hi);
+  padding: 4px 8px;
+  text-align: left;
+}
+.assistant-markdown th { color: var(--text-2); font-weight: 500; }
+.assistant-markdown code {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--card-hi);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
