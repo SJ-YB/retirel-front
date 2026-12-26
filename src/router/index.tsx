@@ -13,6 +13,7 @@ const AssetsPage = lazy(() => import('../pages/AssetsPage.tsx'))
 const WatchlistPage = lazy(() => import('../pages/WatchlistPage.tsx'))
 const PricesPage = lazy(() => import('../pages/PricesPage.tsx'))
 const AssistantPage = lazy(() => import('../pages/AssistantPage.tsx'))
+const ReturnsPage = lazy(() => import('../pages/ReturnsPage.tsx'))
 const LoginPage = lazy(() => import('../pages/LoginPage.tsx'))
 
 const router = createBrowserRouter([
@@ -68,6 +69,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageFallback />}>
                 <PricesPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'returns',
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <ReturnsPage />
               </Suspense>
             ),
           },

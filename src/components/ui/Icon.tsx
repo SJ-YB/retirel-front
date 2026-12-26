@@ -30,6 +30,7 @@ export type IconName =
   | 'spark-down'
   | 'plan'
   | 'chat'
+  | 'trend'
 
 interface IconProps {
   name: IconName
@@ -59,6 +60,13 @@ function Icon({
   }
 
   switch (name) {
+    case 'trend':
+      return (
+        <svg {...svgProps}>
+          <path d="M3 17l6-6 4 4 8-8" />
+          <path d="M15 7h6v6" />
+        </svg>
+      )
     case 'chat':
       return (
         <svg {...svgProps}>

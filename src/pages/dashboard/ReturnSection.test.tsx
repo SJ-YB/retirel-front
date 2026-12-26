@@ -1,4 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render as rtlRender, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ReturnSection from './ReturnSection'
@@ -7,6 +9,10 @@ import { apiClient } from '../../api'
 vi.mock('../../api', () => ({ apiClient: { get: vi.fn() } }))
 
 const mockedGet = vi.mocked(apiClient.get)
+
+function render(ui: ReactElement) {
+  return rtlRender(<MemoryRouter>{ui}</MemoryRouter>)
+}
 
 afterEach(() => {
   cleanup()

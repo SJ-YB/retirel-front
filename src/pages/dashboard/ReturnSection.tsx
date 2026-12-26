@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { apiClient } from '../../api'
 import ReturnChart from '../../components/charts/ReturnChart'
@@ -111,7 +112,12 @@ function ReturnSection({ start, rangeLabel, isMobile }: ReturnSectionProps) {
         </div>
       )}
 
-      <div className="muted" style={{ fontSize: 11, marginTop: 10 }}>
+      <div style={{ marginTop: 10, fontSize: 12 }}>
+        <Link to="/returns" style={{ color: 'var(--accent-hi)' }}>
+          연도별 수익률·최대 낙폭·계산 방법은 Returns 탭에서 →
+        </Link>
+      </div>
+      <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
         시간가중수익률은 날마다 전날 보유 수량 그대로의 평가액 변화를 이어 붙인
         값이라 매수·매도·입출금 시점의 영향이 빠집니다. 원화 기준이며 예수금은
         포함하지 않습니다.
