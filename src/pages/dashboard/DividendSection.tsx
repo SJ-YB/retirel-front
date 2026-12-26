@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { apiClient } from '../../api'
+import { sharedGet } from './sharedGet'
 import DividendBars from '../../components/charts/DividendBars'
 import { DIVIDEND_SERIES } from '../../components/charts/dividendSeries'
 import type { DividendBarPoint } from '../../components/charts/dividendSeries'
@@ -67,7 +67,7 @@ function DividendSection({ isMobile }: { isMobile: boolean }) {
     let cancelled = false
     const load = async () => {
       try {
-        const { data } = await apiClient.get<MonthlyDividendResponse[]>(
+        const { data } = await sharedGet<MonthlyDividendResponse[]>(
           '/v1/dividends/monthly-trend',
         )
         if (!cancelled)

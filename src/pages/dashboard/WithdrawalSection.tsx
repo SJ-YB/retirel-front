@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Segmented } from 'antd'
 
-import { apiClient } from '../../api'
 import BridgePathBars from '../../components/charts/BridgePathBars'
 import type { BridgeResponse } from '../../types/bridge'
 import type { MonthlyDividendResponse } from '../../types/dividend'
@@ -11,6 +10,7 @@ import type {
 } from '../../types/networth'
 import { fmt } from '../../utils/format'
 import { timeUntil } from './bridge'
+import { sharedGet } from './sharedGet'
 import { summarize, toMonthlyPoint } from './dividendTrend'
 import {
   ASSUMED_INFLATION,
@@ -220,24 +220,23 @@ function WithdrawalSection({ isMobile, summary }: WithdrawalSectionProps) {
 
   useEffect(() => {
     let cancelled = false
-    apiClient
-      .get<BridgeResponse>('/v1/bridge')
+    sharedGet<BridgeResponse>('/v1/bridge')
       .then(({ data }) => {
         if (!cancelled) setBridge(data ?? null)
       })
       .catch(() => {
         if (!cancelled) setBridgeFailed(true)
       })
-    apiClient
-      .get<AnnualizedReturnResponse | null>('/v1/net-worth/annualized-return')
+    sharedGet<AnnualizedReturnResponse | null>(
+      '/v1/net-worth/annualized-return',
+    )
       .then(({ data }) => {
         if (!cancelled) setPortfolioReturn(data ?? null)
       })
       .catch(() => {
         // 못 읽으면 미국 지수 기준만 고를 수 있다.
       })
-    apiClient
-      .get<MonthlyDividendResponse[]>('/v1/dividends/monthly-trend')
+    sharedGet<MonthlyDividendResponse[]>('/v1/dividends/monthly-trend')
       .then(({ data }) => {
         if (cancelled) return
         const months = Array.isArray(data) ? data.map(toMonthlyPoint) : []
