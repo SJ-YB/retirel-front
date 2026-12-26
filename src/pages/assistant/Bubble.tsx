@@ -50,7 +50,9 @@ function Bubble({ message }: { message: Message }) {
         border: isUser ? 'none' : '1px solid var(--border)',
         fontSize: 14,
         lineHeight: 1.6,
+        minWidth: 0,
         overflowX: 'auto',
+        overflowWrap: 'anywhere',
       }}
     >
       {isUser && !message.mine && message.author && (

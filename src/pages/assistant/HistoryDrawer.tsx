@@ -95,7 +95,9 @@ function HistoryDrawer({
               onClick={onClose}
               aria-current={c.id === currentId ? 'page' : undefined}
             >
-              <div style={{ fontSize: 14 }}>{c.title}</div>
+              <div style={{ fontSize: 14, overflowWrap: 'anywhere' }}>
+                {c.title}
+              </div>
               <div className="muted" style={{ fontSize: 11 }}>
                 {c.mine ? '나' : shortName(c.author)} ·{' '}
                 {formatTime(c.updated_at)}
