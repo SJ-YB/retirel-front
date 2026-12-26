@@ -207,3 +207,71 @@ export function formatManwon(n: number): string {
   const man = Math.round(n / 10_000)
   return `${man.toLocaleString('en-US')}만 원`
 }
+
+export interface RetirementRow {
+  // 지금부터 은퇴까지 더 일하는 햇수(0 = 지금 은퇴)
+  delay: number
+  // 은퇴 시점의 55세 전 자금과 연금 몫
+  bridgeAssets: number
+  pension: number
+  // 은퇴 시점부터 연금 수령까지 남은 햇수(이미 지났으면 0)
+  yearsToPension: number
+  plan: BridgePathPlan
+}
+
+/**
+ * 은퇴를 0~maxDelay년 미룰 때마다의 생활비.
+ *
+ * 은퇴 전에는 꺼내 쓰지 않고 매달 투자하며(해마다 12개월치를 한 번에 넣는 것으로
+ * 근사) 실질 수익률로 불린다. 일반 계좌 투자는 55세 전 자금에, 연금계좌 납입은
+ * 연금 몫에 더한다. 은퇴 시점의 자산으로 planBridgePath를 그대로 쓴다. 투자액은
+ * 물가만큼 늘려 간다고(실질 기준 일정) 본다.
+ */
+export function planRetirementTimeline({
+  bridgeAssets,
+  pension,
+  yearsToPension,
+  monthlyInvest,
+  monthlyPension,
+  ratePct,
+  returnPct,
+  maxDelay = 15,
+}: {
+  bridgeAssets: number
+  pension: number
+  yearsToPension: number
+  monthlyInvest: number
+  monthlyPension: number
+  ratePct: number
+  returnPct: number
+  maxDelay?: number
+}): RetirementRow[] {
+  const r = returnPct / 100
+  const a = Math.max(bridgeAssets, 0)
+  const l = Math.max(pension, 0)
+  const invest = Math.max(monthlyInvest, 0) * 12
+  const pensionIn = Math.max(monthlyPension, 0) * 12
+  const rows: RetirementRow[] = []
+  for (let n = 0; n <= maxDelay; n++) {
+    const { g, f } = growth(r, n)
+    const bridgeAt = a * g + invest * f
+    const pensionAt = l * g + pensionIn * f
+    const left = Math.max(yearsToPension - n, 0)
+    rows.push({
+      delay: n,
+      bridgeAssets: bridgeAt,
+      pension: pensionAt,
+      yearsToPension: left,
+      plan: planBridgePath(bridgeAt, pensionAt, left, ratePct, returnPct),
+    })
+  }
+  return rows
+}
+
+/** 월 생활비가 처음으로 target 이상이 되는 행. 없으면 null. */
+export function firstRowMeeting(
+  rows: RetirementRow[],
+  targetMonthly: number,
+): RetirementRow | null {
+  return rows.find((row) => row.plan.monthly >= targetMonthly) ?? null
+}

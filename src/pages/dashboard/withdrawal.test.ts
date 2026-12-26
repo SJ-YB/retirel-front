@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   formatManwon,
+  firstRowMeeting,
   lockedPensionValue,
   planBridgePath,
+  planRetirementTimeline,
   planWithdrawal,
   splitByDividends,
   toRealReturnPct,
@@ -177,5 +179,54 @@ describe('toRealReturnPct', () => {
   it('명목 수익률을 물가로 나눠 실질로 바꾼다', () => {
     expect(toRealReturnPct(0.219)).toBeCloseTo(18.35, 2)
     expect(toRealReturnPct(0.03, 3)).toBeCloseTo(0, 10)
+  })
+})
+
+describe('planRetirementTimeline', () => {
+  const base = {
+    bridgeAssets: 900_000_000,
+    pension: 300_000_000,
+    yearsToPension: 18.5,
+    monthlyInvest: 2_000_000,
+    monthlyPension: 0,
+    ratePct: 4,
+    returnPct: 7,
+  }
+
+  it('지금 은퇴하면 인출 시뮬레이션과 같다', () => {
+    const [now] = planRetirementTimeline(base)
+    const direct = planBridgePath(900_000_000, 300_000_000, 18.5, 4, 7)
+    expect(now.plan.monthly).toBeCloseTo(direct.monthly, 6)
+  })
+
+  it('미루는 동안 투자하고 불리며 브릿지 기간은 줄어든다', () => {
+    const rows = planRetirementTimeline(base)
+    expect(rows).toHaveLength(16)
+    expect(rows[1].bridgeAssets).toBeCloseTo(900_000_000 * 1.07 + 24_000_000, 0)
+    expect(rows[1].pension).toBeCloseTo(321_000_000, 0)
+    expect(rows[1].yearsToPension).toBe(17.5)
+    expect(Math.round(rows[5].plan.monthly)).toBe(8_166_041)
+  })
+
+  it('연금계좌 납입은 연금 몫에 더한다', () => {
+    const rows = planRetirementTimeline({ ...base, monthlyPension: 500_000 })
+    expect(rows[1].pension).toBeCloseTo(321_000_000 + 6_000_000, 0)
+  })
+
+  it('연금 수령 나이를 넘기면 브릿지 기간이 0이다', () => {
+    const rows = planRetirementTimeline({
+      ...base,
+      yearsToPension: 2,
+      maxDelay: 3,
+    })
+    expect(rows.map((r) => r.yearsToPension)).toEqual([2, 1, 0, 0])
+    expect(rows[3].plan.limitedBy).toBe('total')
+  })
+
+  it('목표를 처음 넘는 행을 찾는다', () => {
+    const rows = planRetirementTimeline(base)
+    expect(firstRowMeeting(rows, 8_000_000)?.delay).toBe(5)
+    expect(firstRowMeeting(rows, 1_000_000)?.delay).toBe(0)
+    expect(firstRowMeeting(rows, 100_000_000)).toBeNull()
   })
 })
