@@ -112,3 +112,12 @@ export interface ReturnPointResponse {
   date: string
   cumulative: number
 }
+
+// GET /api/v1/net-worth/benchmark-trend
+// 지수 ETF의 원화 기준 누적 수익률(수정 종가, 배당 재투자). 구간 첫날 0.
+export interface BenchmarkTrendResponse {
+  key: string
+  name: string
+  ticker: string
+  points: ReturnPointResponse[]
+}
