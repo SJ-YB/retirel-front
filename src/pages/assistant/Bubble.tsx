@@ -1,9 +1,14 @@
 import Markdown from 'react-markdown'
+import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkGfm from 'remark-gfm'
 
 import CardSurface from '../../components/a2ui/CardSurface'
 import { shortName } from './messages'
 import type { Message } from './messages'
+
+// 한국어는 '**없음(0원)**고'처럼 괄호 뒤에 조사가 붙어, 표준 규칙으로는 굵은 글씨가
+// 별표로 남는다. remark-cjk-friendly가 이를 바로잡는다.
+const PLUGINS = [remarkGfm, remarkCjkFriendly]
 
 function ToolChips({ tools }: { tools: string[] }) {
   if (tools.length === 0) return null
@@ -64,7 +69,7 @@ function Bubble({ message }: { message: Message }) {
           </div>
         ) : (
           <div key={i} className="assistant-markdown">
-            <Markdown remarkPlugins={[remarkGfm]}>{block.text}</Markdown>
+            <Markdown remarkPlugins={PLUGINS}>{block.text}</Markdown>
           </div>
         )
       })}
