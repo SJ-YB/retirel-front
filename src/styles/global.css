@@ -480,6 +480,11 @@ a {
   border-collapse: collapse;
   margin: 8px 0;
   font-size: 12px;
+  /* 넓은 표는 표 안에서만 옆으로 민다. */
+  display: block;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .assistant-markdown th,
 .assistant-markdown td {
@@ -497,7 +502,12 @@ a {
 }
 
 /* Ask 화면의 카드(A2UI) */
-.ask-cards { display: grid; gap: 10px; margin: 10px 0; }
+.ask-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 10px 0;
+}
 .ask-card {
   background: var(--card-2);
   border: 1px solid var(--border-hi);

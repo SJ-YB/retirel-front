@@ -263,7 +263,17 @@ function AssistantPage() {
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {SUGGESTIONS.map((s) => (
-                  <Button key={s} size="small" onClick={() => send(s)}>
+                  <Button
+                    key={s}
+                    size="small"
+                    style={{
+                      height: 'auto',
+                      maxWidth: '100%',
+                      textAlign: 'left',
+                      whiteSpace: 'normal',
+                    }}
+                    onClick={() => send(s)}
+                  >
                     {s}
                   </Button>
                 ))}
@@ -312,19 +322,26 @@ function AssistantPage() {
   return (
     <div
       className="card"
-      style={{ padding: isMobile ? 16 : 24, maxWidth: 880, margin: '0 auto' }}
+      // width가 없으면 넓은 카드나 표에 맞춰 화면보다 넓어진다.
+      style={{
+        padding: isMobile ? 16 : 24,
+        width: '100%',
+        maxWidth: 880,
+        margin: '0 auto',
+      }}
       aria-label="자산 도우미"
     >
       <div
         style={{
           display: 'flex',
+          flexWrap: isMobile ? 'wrap' : 'nowrap',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
           gap: 12,
           marginBottom: 16,
         }}
       >
-        <div>
+        <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
           <div className="serif" style={{ fontSize: 22 }}>
             자산 도우미
           </div>
@@ -333,7 +350,7 @@ function AssistantPage() {
           </div>
         </div>
         {status?.configured && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div style={{ display: 'flex', flex: 'none', gap: 6 }}>
             {conversationId && !loadError && (
               <Button size="small" onClick={copyLink}>
                 {copied ? '복사됨' : '링크 복사'}
