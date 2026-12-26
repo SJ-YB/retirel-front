@@ -105,3 +105,10 @@ export interface AnnualizedReturnResponse {
   cumulative: number // 0.5 = +50%
   annualized: number // 연평균(복리)
 }
+
+// GET /api/v1/net-worth/return-trend
+// 구간 첫날을 0으로 맞춘 날짜별 누적 시간가중수익률(0.5 = +50%).
+export interface ReturnPointResponse {
+  date: string
+  cumulative: number
+}
