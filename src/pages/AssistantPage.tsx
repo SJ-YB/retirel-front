@@ -229,10 +229,10 @@ function AssistantPage() {
           자산 도우미가 아직 설정되지 않았습니다.
         </div>
         <div className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
-          Claude Console에서 API 키를 만들어 배포 서버의{' '}
-          <span className="mono">.env</span>에{' '}
-          <span className="mono">SJYB_ASSISTANT__API_KEY</span>로 넣고 백엔드를
-          다시 배포하세요.
+          내 컴퓨터에서 <span className="mono">claude setup-token</span>으로
+          만든 토큰을 배포 서버의 <span className="mono">.env</span>에{' '}
+          <span className="mono">SJYB_ASSISTANT__OAUTH_TOKEN</span>로 넣고
+          백엔드를 다시 배포하세요.
         </div>
       </div>
     )
@@ -301,7 +301,7 @@ function AssistantPage() {
           </Button>
         </div>
         <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
-          {status.model} · 조회한 데이터는 답을 만들기 위해 Anthropic API로
+          {status.model} · 조회한 데이터는 답을 만들기 위해 Anthropic으로
           전송됩니다. 대화는 앱 서버에 저장되며, 로그인한 가구 구성원 모두가
           보고 이어서 물을 수 있습니다.
         </div>

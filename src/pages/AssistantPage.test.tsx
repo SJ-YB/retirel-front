@@ -111,7 +111,7 @@ describe('AssistantPage', () => {
     renderAt()
     expect(
       await screen.findByTestId('assistant-not-configured'),
-    ).toHaveTextContent('SJYB_ASSISTANT__API_KEY')
+    ).toHaveTextContent('SJYB_ASSISTANT__OAUTH_TOKEN')
   })
 
   it('질문을 보내면 조회한 데이터와 답을 흘려 보여준다', async () => {
