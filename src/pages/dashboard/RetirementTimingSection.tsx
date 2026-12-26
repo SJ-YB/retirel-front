@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { InputNumber, Segmented } from 'antd'
 
-import { apiClient } from '../../api'
 import type { BridgeResponse } from '../../types/bridge'
 import type {
   AnnualizedReturnResponse,
@@ -9,6 +8,7 @@ import type {
 } from '../../types/networth'
 import { readStoredNumber, writeStoredNumber } from '../../utils/storedNumber'
 import { timeUntil } from './bridge'
+import { sharedGet } from './sharedGet'
 import {
   ASSUMED_INFLATION,
   DEFAULT_RETURN_BASIS,
@@ -103,16 +103,16 @@ function RetirementTimingSection({
 
   useEffect(() => {
     let cancelled = false
-    apiClient
-      .get<BridgeResponse>('/v1/bridge')
+    sharedGet<BridgeResponse>('/v1/bridge')
       .then(({ data }) => {
         if (!cancelled) setBridge(data ?? null)
       })
       .catch(() => {
         if (!cancelled) setBridgeFailed(true)
       })
-    apiClient
-      .get<AnnualizedReturnResponse | null>('/v1/net-worth/annualized-return')
+    sharedGet<AnnualizedReturnResponse | null>(
+      '/v1/net-worth/annualized-return',
+    )
       .then(({ data }) => {
         if (!cancelled) setPortfolioReturn(data ?? null)
       })

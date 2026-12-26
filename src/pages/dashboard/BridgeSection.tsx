@@ -9,6 +9,7 @@ import type { BridgeResponse, BridgeWarning } from '../../types/bridge'
 import { fmt } from '../../utils/format'
 import { formatTimeUntil, timeUntil } from './bridge'
 import PensionDeductionModal from './PensionDeductionModal'
+import { sharedGet } from './sharedGet'
 
 interface BridgeSectionProps {
   isMobile: boolean
@@ -84,7 +85,7 @@ function BridgeSection({ isMobile }: BridgeSectionProps) {
     setLoading(true)
     setFailed(false)
     try {
-      const { data } = await apiClient.get<BridgeResponse>('/v1/bridge')
+      const { data } = await sharedGet<BridgeResponse>('/v1/bridge')
       setBridge(data ?? null)
     } catch {
       setBridge(null)
