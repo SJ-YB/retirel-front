@@ -81,7 +81,8 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: 'assistant',
+            // 새 대화가 기록되어 주소가 생겨도 화면을 다시 만들지 않게 한 경로로 둔다.
+            path: 'assistant/:conversationId?',
             element: (
               <Suspense fallback={<PageFallback />}>
                 <AssistantPage />

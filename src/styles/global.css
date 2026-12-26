@@ -495,3 +495,80 @@ a {
   padding: 1px 4px;
   border-radius: 4px;
 }
+
+/* Ask 화면의 카드(A2UI) */
+.ask-cards { display: grid; gap: 10px; margin: 10px 0; }
+.ask-card {
+  background: var(--card-2);
+  border: 1px solid var(--border-hi);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+}
+.ask-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+}
+.ask-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ask-table th {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+.ask-table th,
+.ask-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.ask-share { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.ask-share ul {
+  flex: 1 1 240px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.ask-share li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.ask-share-label { flex: 1; min-width: 0; }
+.ask-dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.ask-timeline,
+.ask-checklist { list-style: none; margin: 0; padding: 0; }
+.ask-timeline li {
+  border-left: 2px solid var(--accent-line);
+  padding: 0 0 12px 14px;
+}
+.ask-timeline li:last-child { padding-bottom: 0; }
+.ask-when { color: var(--accent-hi); font-size: 12px; }
+.ask-checklist li { padding: 4px 0 4px 22px; position: relative; }
+.ask-checklist li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 10px;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--accent);
+  border-radius: 3px;
+}
+.ask-policy p { margin: 4px 0; }
+.ask-policy ul { margin: 6px 0; padding-left: 20px; }
+.ask-policy a { color: var(--sky); text-decoration: underline; }
+.ask-policy summary { cursor: pointer; font-size: 12px; color: var(--text-2); }
+.ask-recheck {
+  align-self: center;
+  background: rgba(243, 139, 168, 0.14);
+  border-radius: 999px;
+  color: var(--bad);
+  font-size: 11px;
+  padding: 0 8px;
+}
+.ask-history { list-style: none; margin: 12px 0; padding: 0; }
+.ask-history li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.ask-history a { flex: 1; min-width: 0; padding: 10px 0; color: inherit; }
+.ask-history a[aria-current='page'] { color: var(--accent-hi); }

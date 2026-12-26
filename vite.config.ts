@@ -33,6 +33,10 @@ export default defineConfig({
           if (id.includes('axios') || id.includes('zustand') || id.includes('dayjs')) {
             return 'vendor-misc'
           }
+          // Ask 화면에서만 쓰는 카드 렌더러
+          if (/node_modules\/(@a2ui|@lit|lit|lit-html|lit-element|zod|markdown-it|@preact\/signals-core)\//.test(id)) {
+            return 'vendor-a2ui'
+          }
           return 'vendor'
         },
       },
