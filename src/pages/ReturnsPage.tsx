@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { apiClient } from '../api'
-import ReturnChart from '../components/charts/ReturnChart'
+import MultiReturnChart from '../components/charts/MultiReturnChart'
+import type { ReturnSeries } from '../components/charts/returnSeries'
 import PageHeader from '../components/ui/PageHeader'
 import { RangeToggle } from '../components/ui/Toggles'
 import type { RangeValue } from '../components/ui/Toggles'
 import { useIsMobile } from '../hooks/useIsMobile'
 import type {
   AnnualizedReturnResponse,
+  BenchmarkTrendResponse,
   ReturnPointResponse,
 } from '../types/networth'
 import { fmt } from '../utils/format'
 import { ASSUMED_INFLATION, toRealReturnPct } from './dashboard/withdrawal'
 import { summarizeReturn, toReturnPoints } from './dashboard/returnTrend'
+import type { YearReturn } from './returns/analysis'
 import { maxDrawdown, rebaseFrom, yearlyReturns } from './returns/analysis'
 import ReturnsGuide from './returns/ReturnsGuide'
 
@@ -76,6 +79,21 @@ function Stat({
 
 const tone = (n: number) => (n >= 0 ? 'pos' : 'neg')
 
+const OURS = { key: 'ours', name: '우리 자산', color: '#F5C26B' }
+const BENCHMARK_COLORS: Record<string, string> = {
+  sp500: '#7CB8F5',
+  kospi200: '#B89BF0',
+}
+
+interface Line {
+  key: string
+  name: string
+  color: string
+  points: ReturnPointResponse[]
+}
+
+const CELL = { padding: '6px 4px', textAlign: 'right' } as const
+
 /**
  * 수익률 상세: 주식 자산의 시간가중수익률(TWR)을 요약·추이·연도별·최대 낙폭으로
  * 보여주고, 무엇을 어떻게 계산했는지와 읽는 법을 설명한다.
@@ -85,6 +103,7 @@ function ReturnsPage() {
   const [range, setRange] = useState<RangeValue>('전체')
   const [summary, setSummary] = useState<AnnualizedReturnResponse | null>(null)
   const [points, setPoints] = useState<ReturnPointResponse[]>([])
+  const [benchmarks, setBenchmarks] = useState<BenchmarkTrendResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
 
@@ -107,15 +126,56 @@ function ReturnsPage() {
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
+    // 벤치마크는 비교용이라 실패해도 우리 자산은 보여준다.
+    apiClient
+      .get<BenchmarkTrendResponse[]>('/v1/net-worth/benchmark-trend')
+      .then(({ data }) => {
+        if (!cancelled) setBenchmarks(Array.isArray(data) ? data : [])
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [])
 
+  const windowStart = startOf(points, range) ?? points[0]?.date ?? null
   const windowPoints = useMemo(
-    () => rebaseFrom(points, startOf(points, range)),
-    [points, range],
+    () => rebaseFrom(points, windowStart),
+    [points, windowStart],
   )
+  // 우리 자산과 같은 날 시작하도록 맞춘 비교선. 첫 보유일 기준 전체 구간도 함께.
+  const lines: Line[] = useMemo(
+    () =>
+      benchmarks
+        .filter((b) => b.points.length > 0)
+        .map((b) => ({
+          key: b.key,
+          name: b.name,
+          color: BENCHMARK_COLORS[b.key] ?? '#A7B0C2',
+          points: b.points,
+        })),
+    [benchmarks],
+  )
+  const windowLines: Line[] = [
+    { ...OURS, points: windowPoints },
+    ...lines.map((l) => ({ ...l, points: rebaseFrom(l.points, windowStart) })),
+  ]
+  const chartSeries: ReturnSeries[] = windowLines.map((l) => ({
+    key: l.key,
+    name: l.name,
+    color: l.color,
+    points: toReturnPoints(l.points),
+  }))
+  const benchmarkYears = useMemo(() => {
+    const start = points[0]?.date ?? null
+    return lines.map((l) => ({
+      key: l.key,
+      name: l.name,
+      byYear: new Map<number, YearReturn>(
+        yearlyReturns(rebaseFrom(l.points, start)).map((y) => [y.year, y]),
+      ),
+    }))
+  }, [lines, points])
   const windowSummary = summarizeReturn(windowPoints)
   const years = useMemo(() => yearlyReturns(points), [points])
   const drawdown = useMemo(() => maxDrawdown(points), [points])
@@ -234,10 +294,80 @@ function ReturnsPage() {
                 )}
               </div>
             </div>
-            <ReturnChart
-              points={toReturnPoints(windowPoints)}
-              height={isMobile ? 220 : 300}
+            <MultiReturnChart
+              series={chartSeries}
+              height={isMobile ? 240 : 320}
             />
+          </div>
+        )}
+
+        {windowPoints.length >= 2 && lines.length > 0 && (
+          <div className="card" style={{ padding: 20 }} aria-label="지수 비교">
+            <div className="serif" style={{ fontSize: 18 }}>
+              지수와 비교
+            </div>
+            <div
+              className="label-caps"
+              style={{ marginTop: 4, marginBottom: 10 }}
+            >
+              {range} · {windowPoints[0] && fmt.dateYmd(windowPoints[0].date)}
+              부터 · 원화 · 배당 재투자
+            </div>
+            <table
+              data-testid="returns-compare"
+              style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                fontSize: 13,
+              }}
+            >
+              <thead>
+                <tr className="label-caps">
+                  <th style={{ ...CELL, textAlign: 'left' }}>대상</th>
+                  <th style={CELL}>구간 수익률</th>
+                  <th style={CELL}>연평균</th>
+                  <th style={CELL}>최대 낙폭</th>
+                </tr>
+              </thead>
+              <tbody>
+                {windowLines.map((l) => {
+                  const s = summarizeReturn(l.points)
+                  const dd = maxDrawdown(l.points)
+                  return (
+                    <tr
+                      key={l.key}
+                      data-testid={`returns-compare-${l.key}`}
+                      style={{ borderTop: '1px solid var(--border)' }}
+                    >
+                      <td
+                        style={{ ...CELL, textAlign: 'left', color: l.color }}
+                      >
+                        {l.name}
+                      </td>
+                      <td
+                        className={`mono ${s ? tone(s.cumulativePct) : ''}`}
+                        style={CELL}
+                      >
+                        {s ? fmt.pct(s.cumulativePct) : '—'}
+                      </td>
+                      <td className="mono" style={CELL}>
+                        {s?.annualizedPct != null
+                          ? fmt.pct(s.annualizedPct)
+                          : '—'}
+                      </td>
+                      <td className="mono neg" style={CELL}>
+                        {dd ? fmt.pct(dd.value * 100) : '—'}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
+              지수는 SPY(S&amp;P 500)와 KODEX 200(KOSPI 200) ETF의 수정 종가로
+              계산합니다. 달러 ETF는 그날 환율로 원화로 바꿉니다. 연평균은
+              구간이 1년 이상일 때만 냅니다.
+            </div>
           </div>
         )}
 
@@ -267,8 +397,16 @@ function ReturnsPage() {
                     기간
                   </th>
                   <th style={{ textAlign: 'right', padding: '6px 4px' }}>
-                    수익률
+                    우리 자산
                   </th>
+                  {benchmarkYears.map((b) => (
+                    <th
+                      key={b.key}
+                      style={{ textAlign: 'right', padding: '6px 4px' }}
+                    >
+                      {b.name.split(' (')[0]}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -298,6 +436,18 @@ function ReturnsPage() {
                     >
                       {fmt.pct(y.value * 100)}
                     </td>
+                    {benchmarkYears.map((b) => {
+                      const other = b.byYear.get(y.year)
+                      return (
+                        <td
+                          key={b.key}
+                          className={`mono ${other ? tone(other.value) : ''}`}
+                          style={{ padding: '6px 4px', textAlign: 'right' }}
+                        >
+                          {other ? fmt.pct(other.value * 100) : '—'}
+                        </td>
+                      )
+                    })}
                   </tr>
                 ))}
               </tbody>
